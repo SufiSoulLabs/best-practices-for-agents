@@ -43,7 +43,7 @@ def line(key, item):
     return f"[{key}] {item['fact']} ({item['source']})"
 
 
-def lookup(notes, query, budget=800, limit=3):
+def ranked(notes, query):
     terms = words(query)
     if not terms:
         raise ValueError("provide a keyword")
@@ -53,34 +53,73 @@ def lookup(notes, query, budget=800, limit=3):
         if terms <= set.union(*fields):
             scores[topic] = sum(weight * len(terms & field)
                                 for weight, field in zip((4, 2, 1), fields))
+    return sorted(scores, key=lambda k: (-scores[k], k))
+
+
+def select_notes(notes, query, budget=800, limit=3):
+    matches = ranked(notes, query)
     results = []
-    for key in sorted(scores, key=lambda k: (-scores[k], k))[:limit]:
+    for key in matches[:limit]:
         size = len((line(key, notes[key]) + "\n").encode())
         if results and size > budget:
             break
         results.append(key)
         budget -= size
-    return results
+    return results, len(matches) - len(results)
 
 
-def search(paths, queries, limit, radius):
+def lookup(notes, query, budget=800, limit=3):
+    return select_notes(notes, query, budget, limit)[0]
+
+
+def lookup_lines(notes, keys, omitted, number):
+    rows = [line(key, notes[key]) for key in keys] or ["No matching note."]
+    if omitted:
+        rows.append(f"PARTIAL: {omitted} more matching notes. Raise --limit or --bytes.")
+    return [f"Q{number} {row}" for row in rows]
+
+
+def search(paths, queries, limit, radius, max_bytes):
     terms = [words(q) for q in queries]
     if any(not t for t in terms):
         raise ValueError("empty search")
-    counts = Counter()
+    counts, clipped = Counter(), Counter()
+    failed = 0
     for path in paths:
-        lines = path.read_text(encoding="utf-8").splitlines()
+        try:
+            lines = path.read_text(encoding="utf-8").splitlines()
+        except (OSError, UnicodeError) as exc:
+            failed += 1
+            print(f"UNREADABLE {path}: {exc}")
+            continue
         for i, text in enumerate(lines):
             tokens = words(text)
             for n, required in enumerate(terms):
-                if counts[n] >= limit or not required <= tokens:
+                if not required <= tokens:
                     continue
                 counts[n] += 1
+                if counts[n] > limit:
+                    continue
                 for j in range(max(i-radius, 0), min(len(lines), i+radius+1)):
-                    print(f"Q{n+1} {path}:{j+1} {lines[j]}")
+                    raw = lines[j].encode()
+                    value = lines[j]
+                    if len(raw) > max_bytes:
+                        clipped[n] += 1
+                        value = raw[:max_bytes].decode("utf-8", errors="ignore")
+                        value += f" [clipped from {len(raw)} bytes]"
+                    print(f"Q{n+1} {path}:{j+1} {value}")
+    partial = bool(failed)
     for n in range(len(terms)):
+        omitted = max(0, counts[n] - limit)
+        incomplete = failed or omitted or clipped[n]
+        partial |= bool(incomplete)
+        status = "PARTIAL" if incomplete else "COMPLETE"
         if not counts[n]:
-            print(f"Q{n+1} no matching line. Broaden search.")
+            print(f"Q{n+1} no matching line in readable files. Broaden search.")
+        print(f"Q{n+1} {status} files={len(paths)-failed}/{len(paths)} "
+              f"matches={counts[n]} shown={counts[n]-omitted} "
+              f"omitted={omitted} clipped={clipped[n]}")
+    return 1 if failed else (2 if partial else 0)
 
 
 def batch(jobs, timeout, tail):
@@ -116,52 +155,66 @@ def batch(jobs, timeout, tail):
     return int(failed)
 
 
-def benchmark(notes, cases, count, unit):
-    """Select on training cases, then compare once on separate test cases."""
+def validate_cases(notes, cases):
+    seen = set()
     for group in ("train", "test"):
-        if not cases[group]:
+        if not isinstance(cases.get(group), list) or not cases[group]:
             raise ValueError("both splits need cases")
         for case in cases[group]:
-            if case["topic"] is not None and case["topic"] not in notes:
-                raise ValueError("unknown expected topic")
-    if set(c["query"].casefold() for c in cases["train"]) & set(
-            c["query"].casefold() for c in cases["test"]):
-        raise ValueError("question appears in both splits")
+            if not isinstance(case, dict) or set(case) != {"query", "expected"}:
+                raise ValueError("use query and expected (topic to exact fact). "
+                                 "Legacy topic/contains labels must be reviewed. See SETUP.md.")
+            if not isinstance(case["query"], str):
+                raise ValueError("queries must be text")
+            fingerprint = frozenset(words(case["query"]))
+            if not fingerprint or fingerprint in seen:
+                raise ValueError("empty or duplicate normalised query")
+            seen.add(fingerprint)
+            expected = case["expected"]
+            if not isinstance(expected, dict) or any(
+                    k not in notes or not isinstance(v, str) or not v.strip()
+                    for k, v in expected.items()):
+                raise ValueError("expected must map known topics to complete facts, or be {}")
+
+
+def benchmark(notes, cases, count, unit):
+    """Optimise only complete retrieval. Never infer truth from a matching substring."""
+    validate_cases(notes, cases)
 
     def evaluate(split, size, limit):
-        cost = hits = returns = 0
+        cost = returns = 0
+        errors = []
         for start in range(0, len(split), size):
             chunk = split[start:start+size]
             queries = [c["query"] for c in chunk]
             request = "lookup" + (f" --limit {limit}" if limit != 3 else "")
             response = []
-            for i, (case, q) in enumerate(zip(chunk, queries), 1):
-                keys = lookup(notes, q, limit=limit)
-                rows = [line(k, notes[k]) for k in keys]
-                expected = case["topic"]
-                if expected is None:
-                    hits += not keys
-                else:
-                    hits += expected in keys and case.get("contains", "") in line(expected, notes[expected])
-                response.extend(f"Q{i} {r}" for r in rows or ["No matching note."])
+            for i, case in enumerate(chunk, 1):
+                keys, omitted = select_notes(notes, case["query"], limit=limit)
+                actual = {k: notes[k]["fact"] for k in keys}
+                expected = case["expected"]
+                if omitted or actual != expected:
+                    errors.append(dict(case=start+i, omitted=omitted,
+                                       missing=len(expected.keys() - actual.keys()),
+                                       extra=len(actual.keys() - expected.keys()),
+                                       changed=sum(actual[k] != expected[k]
+                                                   for k in actual.keys() & expected.keys())))
+                response.extend(lookup_lines(notes, keys, omitted, i))
             cost += count(request+" "+json.dumps(queries, ensure_ascii=False)+"\n")
             cost += count("\n".join(response)+"\n")
             returns += 1
         return dict(group=size, limit=limit, cost=cost, returns=returns,
-                    passed=hits, total=len(split))
+                    passed=len(split)-len(errors), total=len(split), errors=errors)
 
     runs = [evaluate(cases["train"], size, limit)
             for size in (1, 2, 4, 8) for limit in (3, 2, 1)]
-    eligible = [r for r in runs if r["passed"] == r["total"]]
-    result = dict(unit=unit, training=runs, baseline=evaluate(cases["test"], 1, 3))
-    if eligible:
-        best = min(eligible, key=lambda r: (r["cost"], r["returns"], -r["limit"]))
-        result["candidate"] = evaluate(cases["test"], best["group"], best["limit"])
-        c = result["candidate"]
-        result["improved"] = c["passed"] == c["total"] and c["cost"] < result["baseline"]["cost"]
-    else:
-        result.update(candidate=None, improved=False)
-    return result
+    eligible = [r for r in runs if not r["errors"]]
+    best = min(eligible, key=lambda r: (r["cost"], r["returns"], -r["limit"]), default=None)
+    baseline = evaluate(cases["test"], 1, 3)
+    candidate = evaluate(cases["test"], best["group"], best["limit"]) if best else None
+    valid = candidate is not None and not candidate["errors"] and not baseline["errors"]
+    return dict(unit=unit, training=runs, baseline=baseline, candidate=candidate,
+                valid=valid, improved=valid and candidate["cost"] < baseline["cost"])
 
 
 def positive(value):
@@ -197,6 +250,7 @@ def main():
     scan.add_argument("paths", nargs="+", type=Path)
     scan.add_argument("-q", action="append", required=True)
     scan.add_argument("--limit", type=positive, default=2)
+    scan.add_argument("--max-line-bytes", type=positive, default=2048)
     scan.add_argument("--radius", type=int, default=0)
     run = commands.add_parser("batch", help="Preview trusted commands. Add --run to execute.")
     run.add_argument("jobs", type=Path)
@@ -229,7 +283,7 @@ def main():
     elif args.cmd == "search":
         if args.radius < 0:
             cli.error("radius must be nonnegative")
-        search(args.paths, args.q, args.limit, args.radius)
+        return search(args.paths, args.q, args.limit, args.radius, args.max_line_bytes)
     elif args.cmd == "lookup":
         if args.all == bool(args.queries):
             cli.error("supply one or more quoted queries or --all")
@@ -237,16 +291,18 @@ def main():
         if args.all:
             for key in notes:
                 print(line(key, notes[key]))
+        partial = False
         for i, q in enumerate(args.queries, 1):
-            keys = lookup(notes, q, args.bytes, args.limit)
+            keys, omitted = select_notes(notes, q, args.bytes, args.limit)
+            partial |= bool(omitted)
             if args.semantic and not keys and notes:
                 from semantic_memory import suggest
                 key = suggest(notes, q)
                 if key:
                     print(f"Q{i} Unverified suggestion: {line(key, notes[key])}")
                     continue
-            for r in [line(k, notes[k]) for k in keys] or ["No matching note."]:
-                print(f"Q{i} {r}")
+            print(*lookup_lines(notes, keys, omitted, i), sep="\n")
+        return 2 if partial else 0
     elif args.cmd == "benchmark":
         count, unit = lambda text: len(text.encode()), "UTF-8 bytes"
         if args.tokens:
@@ -255,7 +311,7 @@ def main():
             count, unit = lambda text: len(enc.encode_ordinary(text)), enc.name
         result = benchmark(notes_at(args.notes), load(args.cases), count, unit)
         print(json.dumps(result, indent=2))
-        if result["candidate"] is None or result["candidate"]["passed"] != result["candidate"]["total"]:
+        if not result["valid"]:
             return 1
     return 0
 

@@ -49,8 +49,9 @@ class ToolkitTests(unittest.TestCase):
     def test_soft_budget(self):
         notes = {k: {"fact":"Common fact.", "source":"demo"} for k in ("A","B")}
         (self.cwd/"n.json").write_text(json.dumps(notes))
-        output = self.cli("lookup", "--notes", "n.json", "--bytes", "1", "common")
-        self.assertEqual(output.strip(), "Q1 [A] Common fact. (demo)")
+        output = self.cli("lookup", "--notes", "n.json", "--bytes", "1", "common", code=2)
+        self.assertEqual(output.splitlines()[0], "Q1 [A] Common fact. (demo)")
+        self.assertIn("PARTIAL", output)
 
     def test_duplicate_keys(self):
         (self.cwd/"n.json").write_text('{"a": {}, "a": {}}')
@@ -81,7 +82,7 @@ class ToolkitTests(unittest.TestCase):
 
     def test_benchmark_rejects_failure(self):
         data = json.loads((EX/"questions.json").read_text())
-        data["test"][0]["contains"] = "missing"
+        data["test"][0]["expected"]["exports"] = "missing"
         (self.cwd/"bad.json").write_text(json.dumps(data))
         out = self.cli("benchmark", "bad.json", "--notes", EX/"notes.json", code=1)
         self.assertFalse(json.loads(out)["improved"])

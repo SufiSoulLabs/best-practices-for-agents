@@ -38,7 +38,7 @@ python3 toolkit.py lookup "orders" "monthly boundaries"
 python3 toolkit.py lookup --all
 ```
 
-Use the example queries after adding corresponding notes. Each quoted phrase is an independent query. All keyword terms must appear in the topic, aliases or fact. Matches favour topic words. The default is three notes and 800 UTF-8 bytes per query. The top match is always kept whole. Adjust with `--limit` and `--bytes`. Use `--all` only when you intend to display every note.
+Use the example queries after adding corresponding notes. Each quoted phrase is an independent query. All keyword terms must appear in the topic, aliases or fact. Matches favour topic words. The default is three notes and 800 UTF-8 bytes per query. The top match is always kept whole. Adjust with `--limit` and `--bytes`. Use `--all` only when you intend to display every note. A limit or byte budget that hides additional matches prints PARTIAL and exits 2. Increase the limit or budget before relying on the result.
 
 ## Retrieve source evidence
 
@@ -46,7 +46,15 @@ Use the example queries after adding corresponding notes. Each quoted phrase is 
 python3 toolkit.py search HANDOFF.md README.md -q "refund midnight" -q "errors" --radius 1 --limit 2
 ```
 
-Supply explicit UTF-8 files. Search returns complete lines containing all query words, with paths and line numbers. Radius includes adjacent lines. The limit applies per query across the supplied files. No matching line can mean the evidence spans lines. Broaden the query and inspect the source before drawing a conclusion.
+Supply explicit UTF-8 files. Search scans every supplied file for lines containing all query words. Each query reports readable files, matches, shown and omitted counts, and clipped output lines. Radius includes adjacent lines. The default is two matches per query across files and 2,048 UTF-8 bytes per printed source line. Paths, markers and line numbers are extra. Counts concern matching lines, not semantic coverage. A rule spanning lines may require a broader query.
+
+| Status | Exit | Action |
+|---|---:|---|
+| COMPLETE | 0 | All literal matches in the supplied files were displayed. Verify context and source scope. |
+| PARTIAL | 2 | Increase `--limit` or `--max-line-bytes`, or inspect the indicated source. Argument errors also use 2. |
+| UNREADABLE | 1 | Check failed paths and UTF-8 encoding. Results cover only readable files. |
+
+This changes the old silent success behaviour. In scripts, inspect the status as well as stdout. The batch wrapper reports a nonzero result for any incomplete child. Even an exit of zero cannot prove that a truncated batch log contains no warnings.
 
 ## Batch predictable work
 
@@ -70,9 +78,11 @@ Jobs must be independent. After a failure the runner continues and returns a non
 python3 toolkit.py benchmark examples/questions.json --notes examples/notes.json
 ```
 
-Follow [the question format](examples/questions.json). Specify an expected topic and optional required substring, or a null topic for questions that should have no match. Use different questions for training and testing. Replace the example cases with representative tasks before making decisions.
+Follow [the question format](examples/questions.json). Record every expected topic and its exact, independently reviewed fact in `expected`. Use an empty object for no match. A positive case fails on missing, changed, unexpected or omitted notes. Comparisons use the fact field alone. Titles and sources cannot supply the expected answer. Exact matching verifies retrieval, not the underlying truth of the note or a model's reasoning.
 
-The benchmark searches four group sizes and three result limits. It selects the lowest-cost configuration passing every training case and compares it with separate requests on the test set. It never changes your settings. A positive check means the expected note is present. It does not judge extra matches, answer quality or downstream reasoning. A failed candidate or no qualifying configuration returns a nonzero exit code.
+**Migration from topic/contains.** Old cases are rejected. Review the original source before writing each label. For example, the old refunds case required only the exports topic, but the monthly report also requires the boundary check. Include both in the new expected map. Do not generate labels from the lookup being tested. Copying the current output into the answer key would endorse its mistakes.
+
+The benchmark compares four group sizes and three limits. It rejects repeated queries after keyword normalisation, including changes to case, punctuation and order. Split projects and related intents separately yourself. Only settings passing all training cases qualify. The cheapest qualifying setting is tested once against a separate set, alongside the baseline. Failure of either produces `valid: false`, `improved: false` and exit 1. Error counts use one-based case numbers. A tie cannot win. This never changes defaults. The saved example is a smoke test. Use [the paired evaluation workflow](EVALUATION.md) to assess whole tasks.
 
 Cost is the size of modelled request strings and returned text in UTF-8 bytes. To count estimated tokens instead, use a virtual environment and add `--tokens`. The first tokenizer run can fetch its vocabulary. Neither measure captures real inference calls, provider caching, retries or subscription usage. See [measurement guidance](MEASURE.md).
 

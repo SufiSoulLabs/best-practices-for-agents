@@ -2,7 +2,7 @@
 
 **Maximise useful work per token.** A short answer that forces three corrections can cost more than one careful answer. Judge efficiency by the work completed and verified.
 
-[Instructions for any AI](AGENTS.md) · [Local toolkit](SETUP.md) · [Session handoff](HANDOFF.md) · [How to measure results](MEASURE.md)
+[Instructions for any AI](AGENTS.md) · [Local toolkit](SETUP.md) · [Session handoff](HANDOFF.md) · [How to measure results](MEASURE.md) · [Paired evaluation](EVALUATION.md)
 
 ## Use this with your AI
 
@@ -28,6 +28,8 @@ cd token-utilisation
 python3 toolkit.py doctor
 python3 toolkit.py lookup --notes examples/notes.json "orders" "billing"
 ```
+
+**Upgrading?** [Review the migration notes](SETUP.md#optimise-your-own-retrieval). Benchmarks now require complete expected facts. Partial search or lookup results return a nonzero exit code. [The optional evaluator](EVALUATION.md) masks configuration labels and scores answers separately from tool use.
 
 ## Why back-and-forth matters
 

@@ -1,13 +1,45 @@
 {
   "train": [
-    {"query":"orders","topic":"exports","contains":"order ID"},
-    {"query":"monthly boundaries","topic":"verification","contains":"midnight UTC"},
-    {"query":"tax rate","topic":null}
+    {
+      "query": "orders",
+      "expected": {
+        "exports": "Deduplicate orders by order ID. Different customers can share a name."
+      }
+    },
+    {
+      "query": "monthly boundaries",
+      "expected": {
+        "verification": "Check midnight UTC refunds against both adjacent months before release."
+      }
+    },
+    {
+      "query": "tax rate",
+      "expected": {}
+    }
   ],
   "test": [
-    {"query":"duplicates","topic":"exports","contains":"share a name"},
-    {"query":"refunds","topic":"exports","contains":"Deduplicate"},
-    {"query":"billing","topic":"verification","contains":"adjacent months"},
-    {"query":"warehouse hours","topic":null}
+    {
+      "query": "duplicates",
+      "expected": {
+        "exports": "Deduplicate orders by order ID. Different customers can share a name."
+      }
+    },
+    {
+      "query": "refunds",
+      "expected": {
+        "exports": "Deduplicate orders by order ID. Different customers can share a name.",
+        "verification": "Check midnight UTC refunds against both adjacent months before release."
+      }
+    },
+    {
+      "query": "billing",
+      "expected": {
+        "verification": "Check midnight UTC refunds against both adjacent months before release."
+      }
+    },
+    {
+      "query": "warehouse hours",
+      "expected": {}
+    }
   ]
 }

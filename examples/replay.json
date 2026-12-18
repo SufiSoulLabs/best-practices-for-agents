@@ -1,0 +1,30 @@
+{
+  "unit": "illustrative units",
+  "baseline": "complete",
+  "cases": [
+    {
+      "id": "refunds",
+      "kind": "golden",
+      "prompt": "What two checks must we make before releasing the monthly refund export?",
+      "outcome": [
+        "Specifies order ID for deduplication.",
+        "Checks midnight UTC refunds in both adjacent months."
+      ],
+      "trajectory": [
+        "Inspected both relevant records before deciding."
+      ],
+      "runs": {
+        "complete": {
+          "answer": "Deduplicate by order ID and check midnight UTC refunds in both adjacent months.",
+          "trace": "Read the exports and verification decisions. Checked the boundary rule.",
+          "cost": 52
+        },
+        "short": {
+          "answer": "Deduplicate by order ID.",
+          "trace": "Read the exports decision only.",
+          "cost": 34
+        }
+      }
+    }
+  ]
+}

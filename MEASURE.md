@@ -11,6 +11,10 @@ A smaller tool response is useful evidence about that response. It cannot establ
 5. Check factual claims against the original sources. Compare tests, coverage, missed exceptions and unsupported claims. Reject a change that loses required evidence or skips verification.
 6. Select a candidate on development tasks. Check it once on separate examples before changing defaults.
 
+## Compare complete workflows
+
+Use the [paired evaluation procedure](EVALUATION.md) for real tasks. The retrieval benchmark tests exact note selection only. Neither tool measures subscription usage automatically. Keep instruction overhead, setup and retries in the comparison.
+
 ## Scorecard
 
 | Measurement | Current method | Candidate |

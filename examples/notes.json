@@ -1,0 +1,12 @@
+{
+  "exports": {
+    "aliases": "orders refunds duplicates",
+    "fact": "Deduplicate orders by order ID. Different customers can share a name.",
+    "source": "HANDOFF.md example"
+  },
+  "verification": {
+    "aliases": "billing monthly boundaries tests",
+    "fact": "Check midnight UTC refunds against both adjacent months before release.",
+    "source": "HANDOFF.md example"
+  }
+}

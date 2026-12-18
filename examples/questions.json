@@ -1,0 +1,13 @@
+{
+  "train": [
+    {"query":"orders","topic":"exports","contains":"order ID"},
+    {"query":"monthly boundaries","topic":"verification","contains":"midnight UTC"},
+    {"query":"tax rate","topic":null}
+  ],
+  "test": [
+    {"query":"duplicates","topic":"exports","contains":"share a name"},
+    {"query":"refunds","topic":"exports","contains":"Deduplicate"},
+    {"query":"billing","topic":"verification","contains":"adjacent months"},
+    {"query":"warehouse hours","topic":null}
+  ]
+}

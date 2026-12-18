@@ -9,6 +9,6 @@ Maximise useful work per token while preserving accuracy, safety and verificatio
 - Keep standing instructions short and stable. Load specialist guidance when relevant. Use extra agents only when independent work justifies their overhead.
 - Lead with the result. Include decisive evidence, verification and limitations. Avoid repeating resolved context. Match depth to the task.
 - At a natural stopping point, record a brief handoff if continuity is needed. Exclude secrets. Never claim persistence, caching or savings you cannot verify.
-- When comparing methods, count retries and follow-ups. Reject savings that reduce correctness, coverage or required checks.
+- Compare whole tasks, including repeated context, setup, retries and follow-ups. Use reported per-request totals once. Label replay assumptions separately. Reject savings that reduce correctness, coverage or required checks.
 
 If this toolkit is available in a trusted checkout, see SETUP.md and use `python3 toolkit.py doctor` to check local features. Without file or terminal access, apply the guidance manually. Never run unreviewed jobs or install extras automatically.

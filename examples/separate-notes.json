@@ -1,0 +1,6 @@
+{
+  "dispatch": {"fact":"Pack glass upright.", "source":"dispatch.txt"},
+  "orchard": {"fact":"Inspect pears before storage.", "source":"orchard.txt"},
+  "museum": {"fact":"The gallery closes on Tuesdays.", "source":"museum.txt"},
+  "library": {"fact":"Return atlases at the desk.", "source":"library.txt"}
+}

@@ -177,12 +177,18 @@ def validate_cases(notes, cases):
                 raise ValueError("expected must map known topics to complete facts, or be {}")
 
 
-def benchmark(notes, cases, count, unit):
+def benchmark(notes, cases, count, unit, history=None, strict=False):
     """Optimise only complete retrieval. Never infer truth from a matching substring."""
     validate_cases(notes, cases)
+    train, test = (set().union(*(c["expected"] for c in cases[g]))
+                   for g in ("train", "test"))
+    if strict and (not train or not test or train & test):
+        raise ValueError("need positive examples and disjoint topics")
+    if history is not None and history < 0:
+        raise ValueError("negative starting history")
 
     def evaluate(split, size, limit):
-        cost = returns = 0
+        cost = returns = new = 0
         errors = []
         for start in range(0, len(split), size):
             chunk = split[start:start+size]
@@ -200,10 +206,12 @@ def benchmark(notes, cases, count, unit):
                                        changed=sum(actual[k] != expected[k]
                                                    for k in actual.keys() & expected.keys())))
                 response.extend(lookup_lines(notes, keys, omitted, i))
-            cost += count(request+" "+json.dumps(queries, ensure_ascii=False)+"\n")
-            cost += count("\n".join(response)+"\n")
+            added = count(request+" "+json.dumps(queries, ensure_ascii=False)+"\n")
+            added += count("\n".join(response)+"\n")
+            new += added
+            cost += added if history is None else history + new
             returns += 1
-        return dict(group=size, limit=limit, cost=cost, returns=returns,
+        return dict(group=size, limit=limit, new=new, cost=cost, returns=returns,
                     passed=len(split)-len(errors), total=len(split), errors=errors)
 
     runs = [evaluate(cases["train"], size, limit)
@@ -213,7 +221,8 @@ def benchmark(notes, cases, count, unit):
     baseline = evaluate(cases["test"], 1, 3)
     candidate = evaluate(cases["test"], best["group"], best["limit"]) if best else None
     valid = candidate is not None and not candidate["errors"] and not baseline["errors"]
-    return dict(unit=unit, training=runs, baseline=baseline, candidate=candidate,
+    return dict(unit=unit, simulated_history=history, shared_topics=len(train & test),
+                training=runs, baseline=baseline, candidate=candidate,
                 valid=valid, improved=valid and candidate["cost"] < baseline["cost"])
 
 
@@ -244,6 +253,7 @@ def main():
     find.add_argument("queries", nargs="*")
     find.add_argument("--all", action="store_true")
     find.add_argument("--semantic", action="store_true", help="Suggest a related note on a keyword miss")
+    find.add_argument("--hard-bytes", type=positive, help="Total stdout cap for lookup")
     find.add_argument("--bytes", type=positive, default=800)
     find.add_argument("--limit", type=positive, default=3)
     scan = commands.add_parser("search", help="Find all query words on one line")
@@ -259,6 +269,8 @@ def main():
     run.add_argument("--tail", type=positive, default=500)
     test = commands.add_parser("benchmark", help="Evaluate 12 retrieval configurations")
     test.add_argument("cases", type=Path)
+    test.add_argument("--simulate-history", type=int, help="Starting units for full replay")
+    test.add_argument("--disjoint", action="store_true", help="Require separate positive topics")
     test.add_argument("--tokens", action="store_true", help="Use tiktoken o200k_base (first call may download vocabulary)")
     for sub in (find, test):
         sub.add_argument("--notes", type=Path, default=NOTES)
@@ -288,20 +300,35 @@ def main():
         if args.all == bool(args.queries):
             cli.error("supply one or more quoted queries or --all")
         notes = notes_at(args.notes)
-        if args.all:
-            for key in notes:
-                print(line(key, notes[key]))
+        def rows():
+            if args.all:
+                for key in notes:
+                    yield line(key, notes[key]), False
+            for i, q in enumerate(args.queries, 1):
+                keys, omitted = select_notes(notes, q, args.bytes, args.limit)
+                if args.semantic and not keys and notes:
+                    from semantic_memory import suggest
+                    key = suggest(notes, q)
+                    if key:
+                        yield f"Q{i} Unverified suggestion: {line(key, notes[key])}", False
+                        continue
+                for row in lookup_lines(notes, keys, omitted, i):
+                    yield row, bool(omitted)
+
         partial = False
-        for i, q in enumerate(args.queries, 1):
-            keys, omitted = select_notes(notes, q, args.bytes, args.limit)
-            partial |= bool(omitted)
-            if args.semantic and not keys and notes:
-                from semantic_memory import suggest
-                key = suggest(notes, q)
-                if key:
-                    print(f"Q{i} Unverified suggestion: {line(key, notes[key])}")
-                    continue
-            print(*lookup_lines(notes, keys, omitted, i), sep="\n")
+        buffer = bytearray()
+        for row, incomplete in rows():
+            partial |= incomplete
+            if args.hard_bytes is None:
+                print(row)
+                continue
+            buffer.extend((row + "\n").encode())
+            if len(buffer) > args.hard_bytes:
+                print("PARTIAL: output withheld. Narrow queries or raise --hard-bytes.",
+                      file=sys.stderr)
+                return 2
+        if buffer:
+            sys.stdout.buffer.write(buffer)
         return 2 if partial else 0
     elif args.cmd == "benchmark":
         count, unit = lambda text: len(text.encode()), "UTF-8 bytes"
@@ -309,7 +336,8 @@ def main():
             import tiktoken
             enc = tiktoken.get_encoding("o200k_base")
             count, unit = lambda text: len(enc.encode_ordinary(text)), enc.name
-        result = benchmark(notes_at(args.notes), load(args.cases), count, unit)
+        result = benchmark(notes_at(args.notes), load(args.cases), count, unit,
+                           args.simulate_history, args.disjoint)
         print(json.dumps(result, indent=2))
         if not result["valid"]:
             return 1

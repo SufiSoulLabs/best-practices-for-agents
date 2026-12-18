@@ -18,6 +18,10 @@ Constraints: [what must be preserved or avoided]
 
 If the assistant cannot open links, paste or attach [AGENTS.md](AGENTS.md). For a coding assistant that reads project instructions, merge the relevant lines into your existing project file. Keep project-specific rules intact. A link alone does not install anything or guarantee persistence across chats.
 
+## Check the cost of back-and-forth
+
+Try the [replay experiment](SETUP.md#stress-test-repeated-context) to see how batching changes cumulative text. For a real comparison, [record request usage and grade answers before revealing traces](EVALUATION.md#record-each-request-once). The toolkit operates offline on supplied records. It cannot read account usage automatically.
+
 ## Run the optional tools
 
 [Setup and examples](SETUP.md) cover local decision memory, source lookup, batch execution with saved logs, and a benchmark that compares 12 retrieval configurations. Core commands use only Python 3.10+. Token counting and offline semantic suggestions are optional.

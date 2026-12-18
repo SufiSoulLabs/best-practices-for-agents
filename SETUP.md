@@ -38,7 +38,7 @@ python3 toolkit.py lookup "orders" "monthly boundaries"
 python3 toolkit.py lookup --all
 ```
 
-Use the example queries after adding corresponding notes. Each quoted phrase is an independent query. All keyword terms must appear in the topic, aliases or fact. Matches favour topic words. The default is three notes and 800 UTF-8 bytes per query. The top match is always kept whole. Adjust with `--limit` and `--bytes`. Use `--all` only when you intend to display every note. A limit or byte budget that hides additional matches prints PARTIAL and exits 2. Increase the limit or budget before relying on the result.
+Use the example queries after adding corresponding notes. Each quoted phrase is an independent query. All keyword terms must appear in the topic, aliases or fact. Matches favour topic words. The default is three notes and 800 UTF-8 bytes per query. The top match is always kept whole. For a strict cap across all queries, add `--hard-bytes 800`. On overflow the entire lookup is withheld, stderr explains recovery and the exit code is 2. The cap applies to UTF-8 stdout, including labels and newlines. Adjust with `--limit` and `--bytes`. Use `--all` only when you intend to display every note. A limit or byte budget that hides additional matches prints PARTIAL and exits 2. Increase the limit or budget before relying on the result.
 
 ## Retrieve source evidence
 
@@ -85,6 +85,16 @@ Follow [the question format](examples/questions.json). Record every expected top
 The benchmark compares four group sizes and three limits. It rejects repeated queries after keyword normalisation, including changes to case, punctuation and order. Split projects and related intents separately yourself. Only settings passing all training cases qualify. The cheapest qualifying setting is tested once against a separate set, alongside the baseline. Failure of either produces `valid: false`, `improved: false` and exit 1. Error counts use one-based case numbers. A tie cannot win. This never changes defaults. The saved example is a smoke test. Use [the paired evaluation workflow](EVALUATION.md) to assess whole tasks.
 
 Cost is the size of modelled request strings and returned text in UTF-8 bytes. To count estimated tokens instead, use a virtual environment and add `--tokens`. The first tokenizer run can fetch its vocabulary. Neither measure captures real inference calls, provider caching, retries or subscription usage. See [measurement guidance](MEASURE.md).
+
+### Stress-test repeated context
+
+```sh
+python3 toolkit.py benchmark examples/separate.json --notes examples/separate-notes.json --disjoint --simulate-history 1000
+```
+
+`--disjoint` requires positive topics on both sides and rejects any shared expected topic. Review related intents manually too. The example uses synthetic source files verified by the unit suite. The benchmark itself never opens paths from notes. Independently verify your own sources.
+
+By default cost counts only new text. With `--simulate-history`, each exchange costs the starting history plus all new text through that exchange. This changes training selection as well as test scoring. Use bytes by default or tokens with `--tokens`. Compare `new` and `cost`. A simulated win is a hypothesis to test with provider data. See [whole-task measurement](EVALUATION.md#record-each-request-once).
 
 ## Optional extras
 

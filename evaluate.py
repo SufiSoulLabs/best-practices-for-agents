@@ -1,11 +1,13 @@
 """Prepare masked review packets and score completed rubrics offline. No model calls."""
 import argparse
 import hashlib
+from itertools import accumulate
 import json
 import math
 from pathlib import Path
 from random import SystemRandom
 import sys
+import secrets
 
 from toolkit import load
 
@@ -33,15 +35,44 @@ def write(path, data):
         f.write("\n")
 
 
-def prepare(data, directory):
+def usage(run, unit):
+    """Sum per-request deltas. Cached input is already part of input."""
+    if unit not in ("observed_tokens", "simulated_full_replay"):
+        require("turns" not in run, "choose a supported turn unit")
+        return run["cost"], {}
+    require("cost" not in run, "do not double count turns")
+    turns = run["turns"]
+    require(isinstance(turns, list) and turns, "missing requests")
+    if unit == "simulated_full_replay":
+        history = run["history"]
+        require(type(history) is int and history >= 0 and
+                all(type(n) is int and n >= 0 for n in turns), "invalid replay")
+        return sum(accumulate(turns)) + history * len(turns), {
+            "requests": len(turns), "new": sum(turns)}
+    totals = dict(input=0, output=0, cached=0)
+    for turn in turns:
+        require(isinstance(turn, dict) and set(turn) == set(totals)
+                and all(type(n) is int and n >= 0 for n in turn.values())
+                and turn["cached"] <= turn["input"], "invalid usage delta")
+        for field in totals:
+            totals[field] += turn[field]
+    return totals["input"] + totals["output"], dict(requests=len(turns), **totals)
+
+
+def prepare(data, directory, roster=None):
     """Accept paired runs of the same task. Never expose arm names or cost in packets."""
     require(text(data["unit"]) and text(data["baseline"]), "specify unit and baseline arm")
     require(isinstance(data["cases"], list) and data["cases"], "no cases")
     arms = set(data["cases"][0]["runs"])
     require(len(arms) >= 2 and data["baseline"] in arms and all(map(text, arms)),
             "need a named baseline and at least one alternative")
-    key = dict(baseline=data["baseline"], unit=data["unit"], cases={})
-    packet, ballot = {}, {}
+    if roster is not None:
+        for field, actual in (("arms", arms), ("ids", {case["id"] for case in data["cases"]})):
+            expected = roster[field]
+            require(isinstance(expected, list) and len(expected) == len(actual)
+                    and set(expected) == actual, f"roster mismatch: {field}")
+    key = dict(manifest=digest(data), nonce=secrets.token_hex(32), baseline=data["baseline"], unit=data["unit"], cases={})
+    packet = {}
     for case in data["cases"]:
         name = case["id"]
         require(text(name) and name not in packet, "missing or duplicate case ID")
@@ -53,33 +84,79 @@ def prepare(data, directory):
                     and len(set(checks)) == len(checks), f"invalid {track} rubric")
         packet[name] = {k: case[k] for k in ("prompt", *TRACKS)}
         packet[name]["responses"] = {}
-        ballot[name] = {}
         key["cases"][name] = {"kind": case["kind"], "labels": {}}
         order = sorted(arms)
         SystemRandom().shuffle(order)
         for n, arm in enumerate(order, 1):
             run = case["runs"][arm]
-            cost = run["cost"]
+            cost, details = usage(run, data["unit"])
+            status = run.get("status", "completed")
+            require(status in ("completed", "timeout", "error"), "invalid status")
             require(cost is None or (type(cost) in (float, int) and math.isfinite(cost)
                                      and cost >= 0), "use nonnegative cost or null")
-            require(text(run["answer"]) and text(run["trace"]), "answer and trace required")
+            require(isinstance(run["answer"], str) and
+                    (status != "completed" or text(run["answer"])) and text(run["trace"]),
+                    "answer and trace required")
             label = str(n)
             packet[name]["responses"][label] = {k: run[k] for k in ("answer", "trace")}
-            ballot[name][label] = {track: [None] * len(case[track]) for track in TRACKS}
-            key["cases"][name]["labels"][label] = {"arm": arm, "cost": cost}
-    fingerprint = digest(packet)
-    key["packet"] = fingerprint
+            key["cases"][name]["labels"][label] = {"arm": arm, "cost": cost,
+                                                   "details": details, "status": status}
+    key["packet"] = packet
+    fingerprint = digest(key)
     directory.mkdir(mode=0o700, parents=True, exist_ok=False)
     write(directory/"private-key.json", key)
-    write(directory/"packet.json", packet)
-    write(directory/"ballot.json", {"packet": fingerprint, "cases": ballot})
+    stage(directory, key, "outcome", fingerprint)
+    return fingerprint
 
 
-def score(directory, ballot):
+def stage(directory, key, track, seal):
+    packet, votes = {}, {}
+    for name, case in key["packet"].items():
+        responses = {label: row if track == "trajectory" else {"answer": row["answer"]}
+                     for label, row in case["responses"].items()}
+        packet[name] = dict(prompt=case["prompt"], criteria=case[track], responses=responses)
+        votes[name] = {label: [None]*len(case[track]) for label in responses}
+    write(directory/f"{track}.json", packet)
+    write(directory/f"{track}-ballot.json", dict(seal=seal, track=track, cases=votes))
+
+
+def validate(directory, key, ballot, track, seal):
+    require(ballot["seal"] == seal and ballot["track"] == track, "packet mismatch")
+    require(set(ballot["cases"]) == set(key["packet"]), "case mismatch")
+    packet = load(directory/f"{track}.json")
+    require(set(packet) == set(key["packet"]), "case mismatch")
+    for name, case in key["packet"].items():
+        responses = {label: row if track == "trajectory" else {"answer": row["answer"]}
+                     for label, row in case["responses"].items()}
+        require(packet[name] == dict(prompt=case["prompt"], criteria=case[track],
+                                    responses=responses), "packet mismatch")
+        votes = ballot["cases"][name]
+        require(set(votes) == set(responses), "response mismatch")
+        for checks in votes.values():
+            require(isinstance(checks, list) and len(checks) == len(case[track])
+                    and all(type(v) is bool for v in checks), "grade every criterion true or false")
+
+
+def reveal(directory, ballot, seal):
     key = load(directory/"private-key.json")
-    packet = load(directory/"packet.json")
-    require(digest(packet) == key["packet"] == ballot["packet"], "packet mismatch")
-    require(set(packet) == set(ballot["cases"]) == set(key["cases"]), "case mismatch")
+    require(digest(key) == seal, "private record mismatch")
+    validate(directory, key, ballot, "outcome", seal)
+    write(directory/"locked.json", ballot)
+    stage(directory, key, "trajectory", digest(ballot))
+    return digest(ballot)
+
+
+def score(directory, grades, lock):
+    key = load(directory/"private-key.json")
+    outcomes = load(directory/"locked.json")
+    require(digest(outcomes) == lock, "outcome lock mismatch")
+    validate(directory, key, outcomes, "outcome", digest(key))
+    validate(directory, key, grades, "trajectory", lock)
+    packet = key["packet"]
+    ballot = {"cases": {name: {label: dict(outcome=checks,
+                          trajectory=grades["cases"][name][label])
+                          for label, checks in labels.items()}
+                          for name, labels in outcomes["cases"].items()}}
     baseline = key["baseline"]
     scores, regressions = {}, []
     mix = {k: 0 for k in KINDS}
@@ -92,14 +169,15 @@ def score(directory, ballot):
         for label, vote in votes.items():
             arm = labels[label]["arm"]
             totals = scores.setdefault(arm, dict(outcome=0, trajectory=0, verified=0,
-                                                 total_cost=0, failed_cases=[]))
-            require(set(vote) == set(TRACKS), "incomplete grading")
+                                                 total_cost=0, failed_cases=[], usage={}, interruptions={}))
+            record = labels[label]
+            for field, amount in record["details"].items():
+                totals["usage"][field] = totals["usage"].get(field, 0) + amount
+            if record["status"] != "completed":
+                totals["interruptions"][name] = record["status"]
+                vote["outcome"] = [False]*len(case["outcome"])
             for track in TRACKS:
-                checks = vote[track]
-                require(isinstance(checks, list) and len(checks) == len(case[track])
-                        and all(type(v) is bool for v in checks),
-                        "grade every criterion true or false")
-                totals[track] += all(checks)
+                totals[track] += all(vote[track])
             passed[arm] = vote
             if all(all(v) for v in vote.values()):
                 totals["verified"] += 1
@@ -129,15 +207,19 @@ def main():
     prep = commands.add_parser("prepare")
     prep.add_argument("runs", type=Path)
     prep.add_argument("directory", type=Path)
-    grade = commands.add_parser("score")
-    grade.add_argument("directory", type=Path)
-    grade.add_argument("ballot", type=Path)
+    prep.add_argument("--roster", type=Path)
+    for name in ("reveal", "score"):
+        grade = commands.add_parser(name)
+        grade.add_argument("directory", type=Path)
+        grade.add_argument("ballot", type=Path)
+        grade.add_argument("seal")
     args = cli.parse_args()
     if args.command == "prepare":
-        prepare(load(args.runs), args.directory)
-        print("Keep private-key.json private. Review packet.json and ballot.json for redactions.")
+        print(prepare(load(args.runs), args.directory, load(args.roster) if args.roster else None))
+    elif args.command == "reveal":
+        print(reveal(args.directory, load(args.ballot), args.seal))
     else:
-        report = score(args.directory, load(args.ballot))
+        report = score(args.directory, load(args.ballot), args.seal)
         print(json.dumps(report, indent=2))
         if any(arm["failed_cases"] for arm in report["arms"].values()):
             return 1

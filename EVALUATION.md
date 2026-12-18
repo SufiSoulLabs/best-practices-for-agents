@@ -26,19 +26,38 @@ Record tool calls, errors, retries, verification and changes to files. Use obser
 
 The [worked example](examples/replay.json) contains **synthetic** answers and illustrative costs. Replace them with reviewed captures. Each case needs a unique ID, kind, prompt, two lists of criteria and the same named configurations. Each run needs an answer, a redacted trace and cost. The evaluator never invokes a model or automatically gathers transcripts.
 
-From the repository root:
+### Record each request once
+
+Use one unit across all runs. Keep a separate frozen list of expected task IDs and arms and reconcile against it before preparing the review. Use `--roster examples/roster.json` with your own frozen roster to enforce coverage. Without it, missing whole tasks cannot be inferred from a submitted file. Each run includes an answer and a redacted, nonempty trace. Use `"status":"timeout"` or `"status":"error"` for interrupted runs. These allow an empty answer, retain cost and fail verification even if graded generously. Grade an appropriate refusal normally. Include recovered retries in the completed run.
+
+- For a scalar unit such as USD, supply `cost` or null. Include retries in that total.
+- For `observed_tokens`, replace cost with per-request deltas such as `"turns":[{"input":120,"cached":80,"output":25},{"input":230,"cached":100,"output":10}]`. This totals 385 tokens, of which 180 are cached input. Include the full reported input every time. Never add prior history again. This format requires known counts. For missing measurements use scalar costs with null. Token volume and billed amounts are different measures.
+- For `simulated_full_replay`, use `"history":1000,"turns":[100,100,100,100]` with new units per exchange. This models 5,000 cumulative units versus 1,450 for one exchange adding 450. It assumes unchanged initial history and full reuse of every prior exchange. Actual caching, context renewal and partial retention can change the result.
+
+### Review in two stages
+
+Old single-packet reviews must be prepared again. Run these commands from the repository root in the same shell. Keep the input, directory and private key with the coordinator. Use a new directory each time.
 
 ```sh
-python3 evaluate.py prepare examples/replay.json .token-local/review-01
+dir=.token-local/review-01
+seal=$(python3 evaluate.py prepare examples/replay.json "$dir" --roster examples/roster.json)
+echo "$seal"
 ```
 
-Use a new directory for each run. An existing one is never overwritten. Keep the input and `private-key.json` private. Inspect the files for secrets before sharing. Only give the independent evaluator `packet.json` and `ballot.json` plus the same approved sources for each answer. Labels are shuffled per case. Names and costs are omitted from the packet but writing styles and traces can still reveal a configuration. Remove identifying content before preparing the packet.
-
-Grade answers before reading traces. For each numbered response replace each null in the ballot with a JSON boolean in the same order as the criteria. Grade every item. Missing proof of a required action is a failure. If a task is genuinely ambiguous, correct the rubric and rerun both sides. Save the completed ballot as `graded.json` in the review directory. Keep the packet and its identifier unchanged.
+Keep an independent copy of the printed digest before grading. Give the grader only `outcome.json`, `outcome-ballot.json` and approved sources. Remove identity clues before preparation. For each response replace every null with true or false in criterion order. Save the returned ballot as `answers.json` in the directory. Keep original packets unchanged.
 
 ```sh
-python3 evaluate.py score .token-local/review-01 .token-local/review-01/graded.json
+lock=$(python3 evaluate.py reveal "$dir" "$dir/answers.json" "$seal")
+echo "$lock"
 ```
+
+Retain this second digest independently too. Release only `trajectory.json` and `trajectory-ballot.json` to the grader for the second stage. Missing proof of a required action fails. Save the returned ballot as `actions.json`.
+
+```sh
+python3 evaluate.py score "$dir" "$dir/actions.json" "$lock"
+```
+
+The first digest binds the submitted data, random nonce, masked responses, mapping and costs. The second binds the answer grades to that digest. These checks detect changes relative to retained digests. They cannot authenticate original usage, protect against replacement of all records and digests together, or remove identifying clues in prose. Restart with a fresh directory if a rubric needs correction.
 
 **Expected example result.** The complete answer passes both outcome checks and the process check. The shorter answer misses the boundary rule and does not inspect both notes. It fails two criteria even though its stated cost is lower. Scoring returns 1 for this deliberate failure.
 

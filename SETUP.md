@@ -84,15 +84,18 @@ Follow [the question format](examples/questions.json). Record every expected top
 
 The benchmark compares four group sizes and three limits. It rejects repeated queries after keyword normalisation, including changes to case, punctuation and order. Split projects and related intents separately yourself. Only settings passing all training cases qualify. The cheapest qualifying setting is tested once against a separate set, alongside the baseline. Failure of either produces `valid: false`, `improved: false` and exit 1. Error counts use one-based case numbers. A tie cannot win. This never changes defaults. The saved example is a smoke test. Use [the paired evaluation workflow](EVALUATION.md) to assess whole tasks.
 
-Cost is the size of modelled request strings and returned text in UTF-8 bytes. To count estimated tokens instead, use a virtual environment and add `--tokens`. The first tokenizer run can fetch its vocabulary. Neither measure captures real inference calls, provider caching, retries or subscription usage. See [measurement guidance](MEASURE.md).
+The CLI runs the real lookup subprocess for each attempt. Cost counts the JSON argument list from lookup onward, stdout and stderr in UTF-8 bytes. Paths and flags affect totals. It excludes process startup, model reasoning and tool wrappers. Earlier estimates used shorter request strings.
+
+Set `--hard-bytes` to match deployment. If a batch exceeds this cap, the benchmark splits it in half and counts the failed call plus both retries, recursively. A single oversized query fails. Other partial results also fail. Apply the same recovery policy in deployment. The Python helper without a notes path is a simulation flagged by `executed: false`.
+To count estimated tokens instead, use a virtual environment and add `--tokens`. The first tokenizer run can fetch its vocabulary. Neither measure captures real inference calls, provider caching, retries or subscription usage. See [measurement guidance](MEASURE.md).
 
 ### Stress-test repeated context
 
 ```sh
-python3 toolkit.py benchmark examples/separate.json --notes examples/separate-notes.json --disjoint --simulate-history 1000
+python3 toolkit.py benchmark examples/separate.json --notes examples/separate-notes.json --disjoint --simulate-history 1000 --hard-bytes 100
 ```
 
-`--disjoint` requires positive topics on both sides and rejects any shared expected topic. Review related intents manually too. The example uses synthetic source files verified by the unit suite. The benchmark itself never opens paths from notes. Independently verify your own sources.
+`--disjoint` requires positive topics on both sides and a reviewed `family` string on each positive note. Group related intents and paraphrases under the same family before testing. Shared topic keys, families, fact text or source references fail. Text comparisons ignore case and repeated whitespace. Review paraphrases and source aliases manually. The 100-byte example should reject the apparent batching win. Remove the cap to compare. The example uses synthetic source files verified by the unit suite. The benchmark itself never opens paths from notes. Independently verify your own sources.
 
 By default cost counts only new text. With `--simulate-history`, each exchange costs the starting history plus all new text through that exchange. This changes training selection as well as test scoring. Use bytes by default or tokens with `--tokens`. Compare `new` and `cost`. A simulated win is a hypothesis to test with provider data. See [whole-task measurement](EVALUATION.md#record-each-request-once).
 

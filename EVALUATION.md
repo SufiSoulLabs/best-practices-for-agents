@@ -28,11 +28,20 @@ The [worked example](examples/replay.json) contains **synthetic** answers and il
 
 ### Record each request once
 
-Use one unit across all runs. Keep a separate frozen list of expected task IDs and arms and reconcile against it before preparing the review. Use `--roster examples/roster.json` with your own frozen roster to enforce coverage. Without it, missing whole tasks cannot be inferred from a submitted file. Each run includes an answer and a redacted, nonempty trace. Use `"status":"timeout"` or `"status":"error"` for interrupted runs. These allow an empty answer, retain cost and fail verification even if graded generously. Grade an appropriate refusal normally. Include recovered retries in the completed run.
+Use one unit across all runs. Before collecting answers, write a [roster](examples/roster.json) with sorted arm names, baseline, unit, ordered prompts, both rubrics and settings. Specify the source versions, model, budget and attempt policy. Freeze it by recording the output of the following command with an independent reviewer.
+
+```sh
+commitment=$(python3 evaluate.py digest examples/roster.json)
+echo "$commitment"
+```
+
+Include the same settings and ordered tasks in the [run file](examples/replay.json). Old ID-only rosters and unsealed reviews need a fresh evaluation. Each run includes an answer and a redacted, nonempty trace. Use `"status":"timeout"` or `"status":"error"` for interrupted runs. These allow an empty answer, retain cost and fail verification even if graded generously. Grade an appropriate refusal normally. Include recovered retries in the completed run.
 
 - For a scalar unit such as USD, supply `cost` or null. Include retries in that total.
-- For `observed_tokens`, replace cost with per-request deltas such as `"turns":[{"input":120,"cached":80,"output":25},{"input":230,"cached":100,"output":10}]`. This totals 385 tokens, of which 180 are cached input. Include the full reported input every time. Never add prior history again. This format requires known counts. For missing measurements use scalar costs with null. Token volume and billed amounts are different measures.
+- For `observed_tokens`, replace cost with per-request deltas such as `"turns":[{"id":"r1","input":120,"cached":80,"output":25},{"id":"r2","input":230,"cached":100,"output":10}]`. This totals 385 tokens, of which 180 are cached input. Include the full reported input every time. Never add prior history again. This format requires known counts. For missing measurements use scalar costs with null. Token volume and billed amounts are different measures.
 - For `simulated_full_replay`, use `"history":1000,"turns":[100,100,100,100]` with new units per exchange. This models 5,000 cumulative units versus 1,450 for one exchange adding 450. It assumes unchanged initial history and full reuse of every prior exchange. Actual caching, context renewal and partial retention can change the result.
+
+For `observed_tokens` add `--ledger path/to/ledger.json` to prepare. Independently export the complete set of requests for this comparison. Map each unique request ID to its case, arm and counts. One entry looks like `{"r1":{"case":"refunds","arm":"complete","input":120,"cached":80,"output":25}}`. Include retries. Use consistent private pseudonyms if needed. Extra, missing, duplicate or mismatched records fail. A zero total is allowed only for interrupted runs. The tool compares the supplied records and cannot authenticate their origin or detect requests omitted from both files.
 
 ### Review in two stages
 
@@ -40,7 +49,7 @@ Old single-packet reviews must be prepared again. Run these commands from the re
 
 ```sh
 dir=.token-local/review-01
-seal=$(python3 evaluate.py prepare examples/replay.json "$dir" --roster examples/roster.json)
+seal=$(python3 evaluate.py prepare examples/replay.json "$dir" --roster examples/roster.json --commitment "$commitment")
 echo "$seal"
 ```
 
@@ -54,10 +63,18 @@ echo "$lock"
 Retain this second digest independently too. Release only `trajectory.json` and `trajectory-ballot.json` to the grader for the second stage. Missing proof of a required action fails. Save the returned ballot as `actions.json`.
 
 ```sh
-python3 evaluate.py score "$dir" "$dir/actions.json" "$lock"
+# The reviewer computes and independently retains this before handing off the file.
+receipt=$(python3 evaluate.py digest "$dir/actions.json")
+echo "$receipt"
 ```
 
-The first digest binds the submitted data, random nonce, masked responses, mapping and costs. The second binds the answer grades to that digest. These checks detect changes relative to retained digests. They cannot authenticate original usage, protect against replacement of all records and digests together, or remove identifying clues in prose. Restart with a fresh directory if a rubric needs correction.
+Use the receipt received directly from the reviewer when scoring. Recomputing it after receiving a changed file defeats this check.
+
+```sh
+python3 evaluate.py score "$dir" "$dir/actions.json" "$lock" "$receipt"
+```
+
+The preparation digest binds the submitted data, random nonce, masked responses, mapping and costs. The lock binds the answer grades to that digest. The final receipt covers the workflow grades and lock. These checks detect changes relative to retained digests. They cannot authenticate original usage, protect against replacement of all records and digests together, or remove identifying clues in prose. Restart with a fresh directory if a rubric needs correction.
 
 **Expected example result.** The complete answer passes both outcome checks and the process check. The shorter answer misses the boundary rule and does not inspect both notes. It fails two criteria even though its stated cost is lower. Scoring returns 1 for this deliberate failure.
 

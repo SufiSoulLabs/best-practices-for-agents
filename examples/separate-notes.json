@@ -1,6 +1,22 @@
 {
-  "dispatch": {"fact":"Pack glass upright.", "source":"dispatch.txt"},
-  "orchard": {"fact":"Inspect pears before storage.", "source":"orchard.txt"},
-  "museum": {"fact":"The gallery closes on Tuesdays.", "source":"museum.txt"},
-  "library": {"fact":"Return atlases at the desk.", "source":"library.txt"}
+  "dispatch": {
+    "fact": "Pack glass upright.",
+    "source": "dispatch.txt",
+    "family": "packing"
+  },
+  "orchard": {
+    "fact": "Inspect pears before storage.",
+    "source": "orchard.txt",
+    "family": "harvest"
+  },
+  "museum": {
+    "fact": "The gallery closes on Tuesdays.",
+    "source": "museum.txt",
+    "family": "opening hours"
+  },
+  "library": {
+    "fact": "Return atlases at the desk.",
+    "source": "library.txt",
+    "family": "book returns"
+  }
 }

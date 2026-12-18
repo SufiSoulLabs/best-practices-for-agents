@@ -26,5 +26,11 @@
         }
       }
     }
-  ]
+  ],
+  "settings": {
+    "sources": "Synthetic refund records v1",
+    "model": "Synthetic replay v1",
+    "budget": "No cap",
+    "attempts": "One run per arm"
+  }
 }

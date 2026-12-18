@@ -51,26 +51,38 @@ def usage(run, unit):
             "requests": len(turns), "new": sum(turns)}
     totals = dict(input=0, output=0, cached=0)
     for turn in turns:
-        require(isinstance(turn, dict) and set(turn) == set(totals)
-                and all(type(n) is int and n >= 0 for n in turn.values())
-                and turn["cached"] <= turn["input"], "invalid usage delta")
+        require(isinstance(turn, dict) and set(turn) == set(totals) | {"id"} and text(turn["id"])
+                and all(type(n) is int and n >= 0 for n in (turn[k] for k in totals))
+                and turn["cached"] <= turn["input"]
+                and (turn["input"] + turn["output"] or run.get("status") in ("error", "timeout")), "invalid usage delta")
         for field in totals:
             totals[field] += turn[field]
     return totals["input"] + totals["output"], dict(requests=len(turns), **totals)
 
 
-def prepare(data, directory, roster=None):
+def design(data):
+    """Extract the pre-collection specification without any responses."""
+    return dict(unit=data["unit"], baseline=data["baseline"], settings=data["settings"],
+                arms=sorted(data["cases"][0]["runs"]),
+                cases=[{k: case[k] for k in ("id", "kind", "prompt", *TRACKS)}
+                       for case in data["cases"]])
+
+
+def prepare(data, directory, roster, commitment, ledger=None):
     """Accept paired runs of the same task. Never expose arm names or cost in packets."""
     require(text(data["unit"]) and text(data["baseline"]), "specify unit and baseline arm")
     require(isinstance(data["cases"], list) and data["cases"], "no cases")
     arms = set(data["cases"][0]["runs"])
     require(len(arms) >= 2 and data["baseline"] in arms and all(map(text, arms)),
             "need a named baseline and at least one alternative")
-    if roster is not None:
-        for field, actual in (("arms", arms), ("ids", {case["id"] for case in data["cases"]})):
-            expected = roster[field]
-            require(isinstance(expected, list) and len(expected) == len(actual)
-                    and set(expected) == actual, f"roster mismatch: {field}")
+    require(digest(roster) == commitment and digest(design(data)) == commitment,
+            "roster mismatch: check frozen design and digest")
+    require(isinstance(data["settings"], dict) and all(text(data["settings"].get(k))
+            for k in ("sources", "model", "budget", "attempts")), "incomplete settings")
+    observed = data["unit"] == "observed_tokens"
+    require(isinstance(ledger, dict) if observed else ledger is None,
+            "provide a separate request ledger only for observed_tokens")
+    requests = {}
     key = dict(manifest=digest(data), nonce=secrets.token_hex(32), baseline=data["baseline"], unit=data["unit"], cases={})
     packet = {}
     for case in data["cases"]:
@@ -90,6 +102,12 @@ def prepare(data, directory, roster=None):
         for n, arm in enumerate(order, 1):
             run = case["runs"][arm]
             cost, details = usage(run, data["unit"])
+            if observed:
+                for turn in run["turns"]:
+                    request_id = turn["id"]
+                    require(request_id not in requests, "duplicate request ID")
+                    requests[request_id] = dict(case=name, arm=arm, input=turn["input"],
+                                                output=turn["output"], cached=turn["cached"])
             status = run.get("status", "completed")
             require(status in ("completed", "timeout", "error"), "invalid status")
             require(cost is None or (type(cost) in (float, int) and math.isfinite(cost)
@@ -101,6 +119,9 @@ def prepare(data, directory, roster=None):
             packet[name]["responses"][label] = {k: run[k] for k in ("answer", "trace")}
             key["cases"][name]["labels"][label] = {"arm": arm, "cost": cost,
                                                    "details": details, "status": status}
+    if observed:
+        require(digest(requests) == digest(ledger), "request ledger mismatch")
+    key["design"] = commitment
     key["packet"] = packet
     fingerprint = digest(key)
     directory.mkdir(mode=0o700, parents=True, exist_ok=False)
@@ -146,7 +167,8 @@ def reveal(directory, ballot, seal):
     return digest(ballot)
 
 
-def score(directory, grades, lock):
+def score(directory, grades, lock, receipt):
+    require(digest(grades) == receipt, "final ballot receipt mismatch")
     key = load(directory/"private-key.json")
     outcomes = load(directory/"locked.json")
     require(digest(outcomes) == lock, "outcome lock mismatch")
@@ -197,7 +219,7 @@ def score(directory, grades, lock):
         cost = totals["total_cost"]
         n = totals["verified"]
         totals["cost_per_verified"] = cost/n if n and cost is not None else None
-    return dict(baseline=baseline, unit=key["unit"], tasks=len(packet), mix=mix,
+    return dict(design=key["design"], receipt=receipt, baseline=baseline, unit=key["unit"], tasks=len(packet), mix=mix,
                 arms=scores, regressions=regressions)
 
 
@@ -207,19 +229,27 @@ def main():
     prep = commands.add_parser("prepare")
     prep.add_argument("runs", type=Path)
     prep.add_argument("directory", type=Path)
-    prep.add_argument("--roster", type=Path)
+    prep.add_argument("--roster", type=Path, required=True)
+    prep.add_argument("--commitment", required=True)
+    prep.add_argument("--ledger", type=Path)
+    commands.add_parser("digest").add_argument("file", type=Path)
     for name in ("reveal", "score"):
         grade = commands.add_parser(name)
         grade.add_argument("directory", type=Path)
         grade.add_argument("ballot", type=Path)
         grade.add_argument("seal")
+        if name == "score":
+            grade.add_argument("receipt")
     args = cli.parse_args()
-    if args.command == "prepare":
-        print(prepare(load(args.runs), args.directory, load(args.roster) if args.roster else None))
+    if args.command == "digest":
+        print(digest(load(args.file)))
+    elif args.command == "prepare":
+        print(prepare(load(args.runs), args.directory, load(args.roster),
+                      args.commitment, load(args.ledger) if args.ledger else None))
     elif args.command == "reveal":
         print(reveal(args.directory, load(args.ballot), args.seal))
     else:
-        report = score(args.directory, load(args.ballot), args.seal)
+        report = score(args.directory, load(args.ballot), args.seal, args.receipt)
         print(json.dumps(report, indent=2))
         if any(arm["failed_cases"] for arm in report["arms"].values()):
             return 1

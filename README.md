@@ -59,13 +59,13 @@ See [tools/README.md](tools/README.md) for copy-paste setup across Antigravity, 
 
 ## Why back-and-forth matters
 
-One user message can trigger several model calls, each replaying earlier instructions, conversation history and tool outputs. A bulky log returned early can eat context on every later call, while keeping the prompt prefix stable helps compatible caches reuse work. Context length, cumulative tokens processed and real cost are different measurements—see [OpenAI's Codex agent loop notes](https://openai.com/index/unrolling-the-codex-agent-loop/).
+One user message can trigger several model calls, each replaying earlier instructions, conversation history and tool outputs. A bulky log returned early can eat context on every later call, while pinning static instructions and tool schemas at the start of the prompt—and pushing timestamps and volatile outputs to the end—helps compatible caches reuse work. Context length, cumulative tokens processed and real cost are different measurements—see [OpenAI's Codex agent loop notes](https://openai.com/index/unrolling-the-codex-agent-loop/).
 
 ## What to do and why
 
 | Practice | Why it helps | When to make an exception |
 |---|---|---|
-| State the goal, constraints and acceptance test together. | The assistant can finish routine work without waiting for repeated instructions to continue. | Pause for missing authority or a choice that changes the outcome. |
+| State the goal, constraints and acceptance test together. | Consolidating requirements upfront avoids the sharp reliability drop caused by dripping specs out across many turns. | Pause for missing authority or a choice that changes the outcome. |
 | Frame trade-offs neutrally and ask for objections first. | Models tend to agree with the user's preferred option; hiding your preference surfaces real flaws early. | When a requirement is already fixed and non-negotiable. |
 | Verify premises against actual files before editing. | Decisive errors strike early as silent false premises before any failure is visible. | Pure greenfield work with no existing code or config. |
 | Retrieve evidence in stages and batch predictable work. | Targeted lookups avoid loading whole documents, and local code handles repetitive filtering/counting without a model call per step. | Expand around exceptions or inspect intermediate results when they govern safety. |

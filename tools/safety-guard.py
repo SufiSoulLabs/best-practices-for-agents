@@ -199,7 +199,7 @@ def is_protected_guardrail_path(path: str) -> bool:
 
 
 def is_instruction_file_path(path: str) -> bool:
-    return os.path.basename(path.rstrip("/")) in {"AGENTS.md", "CLAUDE.md"}
+    return os.path.basename(path.rstrip("/")) in {"AGENTS.md", "CLAUDE.md", "GEMINI.md"}
 
 
 def check_git_tokens(args: list[str]) -> str | None:

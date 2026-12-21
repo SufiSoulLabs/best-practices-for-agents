@@ -1,0 +1,14 @@
+# Resuming substantial work
+
+Read existing project guidance and the latest relevant handoff. Confirm the active branch or workspace, changed files and current test commands. Treat old notes and indexes as leads. Resolve conflicts against the user's latest request and current source. Read only the context needed for the next decision.
+
+Separate environment setup from feature work. Establish whether a baseline failure predates the change. For longer work, use the project's existing issue or plan to track each outcome, its check and whether it is pending, in progress, verified or blocked. Keep one coherent change under test at a time. A checkbox advances after its acceptance check passes.
+
+When another session will need context, update the existing handoff where appropriate. If no project artifact is warranted, provide the handoff in the response. Use the compact format below only for the useful fields.
+
+- Goal and constraints that still apply
+- Decision, rationale and affected paths
+- Last check, result, environment and what it proves
+- Known gaps, recovery route and next discriminating check
+
+Avoid storing raw transcripts, secrets or guesses as decisions. For lasting architecture changes, follow the project's decision record format. Explain alternatives and why the choice might need revisiting. Check that a reader can locate the evidence without replaying the whole session.

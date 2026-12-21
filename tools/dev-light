@@ -1,0 +1,31 @@
+#!/bin/bash
+# Per-command resource settings for Linux. No daemon or shell changes.
+set -eu
+case ${1:-} in
+  ''|-h|--help)
+    echo 'Usage: dev-light COMMAND [ARG ...]'
+    echo '       dev-light scan [ripgrep options and pattern]'
+    echo '       dev-light files [ripgrep options or paths]'
+    echo 'Use for noninteractive, resource-heavy work. Explicit command flags take precedence.'
+    exit 0 ;;
+  scan|files)
+    action=$1
+    shift
+    rg_path=$(type -P rg || true)
+    [[ -n $rg_path && -x $rg_path ]] || { echo 'ripgrep unavailable' >&2; exit 127; }
+    if [[ $action == files ]]; then set -- --files "$@"; fi
+    set -- "$rg_path" --threads 1 "$@" ;;
+  --) shift; (( $# )) || exit 2 ;;
+esac
+export CMAKE_BUILD_PARALLEL_LEVEL="${CMAKE_BUILD_PARALLEL_LEVEL:-2}"
+export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-2}"
+export RAYON_NUM_THREADS="${RAYON_NUM_THREADS:-2}"
+export OMP_NUM_THREADS="${OMP_NUM_THREADS:-1}"
+export OPENBLAS_NUM_THREADS="${OPENBLAS_NUM_THREADS:-1}"
+export MKL_NUM_THREADS="${MKL_NUM_THREADS:-1}"
+export NUMEXPR_NUM_THREADS="${NUMEXPR_NUM_THREADS:-1}"
+# Keep inherited idle I/O priority if a parent already requested it.
+if [[ $(LC_ALL=C ionice -p "$$") == idle ]]; then
+    exec nice -n 10 -- "$@"
+fi
+exec ionice -c 2 -n 7 nice -n 10 -- "$@"

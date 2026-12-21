@@ -1,0 +1,3 @@
+interface:
+  display_name: "Engineering Workflows"
+  short_description: "Plan, debug, review and verify substantial changes"

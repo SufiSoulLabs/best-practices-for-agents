@@ -24,6 +24,8 @@ Try the [replay experiment](SETUP.md#stress-test-repeated-context) to see how ba
 
 ## Run the optional tools
 
+[Linux helpers](tools/README.md) provide project lookup, lower-priority jobs and local outcome tracking. [Engineering Workflows](skills/engineering-workflows/SKILL.md) provides ten short guides for decisions, debugging, review and delivery. Open the relevant guide directly or copy the complete skill folder into a compatible skill directory. Both additions are optional.
+
 [Setup and examples](SETUP.md) cover local decision memory, source lookup, batch execution with saved logs, and a benchmark that compares 12 retrieval configurations. Core commands use only Python 3.10+. Token counting and offline semantic suggestions are optional.
 
 ```sh

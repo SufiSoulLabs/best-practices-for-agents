@@ -15,3 +15,5 @@ Maximise useful work per token while preserving accuracy, safety and verificatio
 - Compare whole tasks, including repeated context, setup, retries and follow-ups. Use reported per-request totals once. Label replay assumptions separately. Reject savings that reduce correctness, coverage or required checks.
 
 If this toolkit is available in a trusted checkout, see SETUP.md and use `python3 toolkit.py doctor` to check local features. Without file or terminal access, apply the guidance manually. Never run unreviewed jobs or install extras automatically.
+
+For substantial engineering work, consult the relevant guide in [Engineering Workflows](skills/engineering-workflows/SKILL.md). See [Linux helpers](tools/README.md) for optional lookup, scheduling and evidence tools. Skip routine overhead and sensitive projects.

@@ -170,6 +170,14 @@ class SafetyGuardTests(unittest.TestCase):
             run_guard({"toolCall": {"name": "edit_file", "args": {"Path": "/home/u/.gemini/GEMINI.md"}}}, env)["decision"],
             "deny",
         )
+        self.assertEqual(
+            run_guard({"toolCall": {"name": "write_file", "args": {"Path": "/repo/.cursorrules"}}}, env)["decision"],
+            "deny",
+        )
+        self.assertEqual(
+            run_guard({"toolCall": {"name": "edit_file", "args": {"Path": "/repo/.cursor/rules/core.mdc"}}}, env)["decision"],
+            "deny",
+        )
 
     def test_malformed_json_fails_closed(self):
         self.assertEqual(run_guard("{broken json")["decision"], "deny")

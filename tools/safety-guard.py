@@ -199,7 +199,14 @@ def is_protected_guardrail_path(path: str) -> bool:
 
 
 def is_instruction_file_path(path: str) -> bool:
-    return os.path.basename(path.rstrip("/")) in {"AGENTS.md", "CLAUDE.md", "GEMINI.md"}
+    norm = path.replace("\\", "/")
+    parts = [p for p in norm.split("/") if p]
+    if parts and parts[-1] in {"AGENTS.md", "CLAUDE.md", "GEMINI.md", ".cursorrules"}:
+        return True
+    for i in range(len(parts) - 1):
+        if parts[i] == ".cursor" and parts[i + 1] == "rules":
+            return True
+    return False
 
 
 def check_git_tokens(args: list[str]) -> str | None:

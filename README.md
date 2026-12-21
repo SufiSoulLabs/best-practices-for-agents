@@ -141,5 +141,6 @@ Agent quality depends at least as much on repository legibility as on prompting:
 - [Gao, Yang and Yang, Looping Is Not Reliability](https://arxiv.org/abs/2607.24604) show that unchecked fix-on-fix loops and stale execution traces degrade working solutions, motivating state-bound verification and rollback.
 - [When Do Agent Loops Mistake Stagnation for Progress?](https://arxiv.org/abs/2607.25152) demonstrates self-evaluation bias in autonomous loops without out-of-band external verification.
 - [NVIDIA SkillEvaluator](https://arxiv.org/abs/2608.20614) formalises multi-tier static, security and live-lift evaluation for Agent Skills and plugins.
+- [2026 AI Papers Distilled](https://github.com/SufiSoulLabs/2026-ai-papers-distilled) collects broader 2026 research notes behind many of these engineering rules.
 
 These techniques depend on the model, task and tools. No universal savings percentage is implied.

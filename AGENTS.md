@@ -8,7 +8,7 @@ Maximise verified engineering work while avoiding loops, regressions and unsafe 
 - Run checks quietly (`-q`) against real behaviour—avoid mock-heavy tautological tests, and inspect real output artifacts rather than trusting green exits alone.
 - Every edit invalidates prior test passes. After two failed fixes, stop patching forward: revert to the last known-good state, drop stale traces, and re-diagnose or regenerate cleanly.
 - Lead with the result, decisive evidence and what was **not** checked. Match depth to the decision.
-- Keep context clean: load guides/skills on demand, prune unused MCP tools, isolate noisy searches or reviews in read-only subagents, and hand off at phase boundaries (`HANDOFF.md`).
+- Keep context clean: load guides/skills on demand, prune unused MCP tools, isolate noisy searches/reviews in read-only subagents, hand off at phase boundaries (`HANDOFF.md`), and re-open pinned refs/docs after compaction.
 - Protect boundaries: keep secrets out of context and git, verify unfamiliar packages and cloned repo hooks first, and never bypass hooks or weaken tests.
 - Fix repeated mistakes once in code or hooks, delete replaced code in the same change, and retire obsolete rules with a dated reason.
 

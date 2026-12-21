@@ -54,6 +54,39 @@ This means that **context length, cumulative tokens processed and actual cost ar
 | Delegate selectively. | A separate context can isolate a large investigation, but every agent has its own input and output costs. | Use independent review when the risk of a missed error justifies it. |
 | Switch sessions at meaningful boundaries. | A compact handoff can carry decisions forward without unrelated history. | Stay in the current thread when active debugging depends on details that would be expensive to reconstruct. |
 
+## When a short search misses the answer
+
+Suppose you need to find where a build sets its worker limit. An index search for `worker limit` may miss the function `budget`. Try up to three promising files from a current index. If that misses, search for the symptoms near one another in source text. Follow the value to the code that uses it. A matching test fixture can be a useful clue but cannot establish what runs in production.
+
+In one local trial, a shortlist returned 1,169 characters against 5,447 for a broader lookup. Both found the right definition in the first three results on 11 of 12 handpicked queries that included the function name. In a separate trial across two code folders, metadata missed all eight symptom queries. Nearby text recovered all eight target files in the first three results, with only three ranked first. These small trials measured file selection and output length. Actual token savings remain unknown.
+
+### Check results before claiming savings
+
+| Observation | Follow-up |
+|---|---|
+| The assistant reports success | Check the current artifact against the original requirement. Keep self-reports separate from observed outcomes. |
+| A test command exits successfully | Confirm the intended tests ran on the right version. Count skipped, missing and failed cases. |
+| A retry succeeds | Preserve the first failure and include retry costs. Check for partial writes before repeating an action. |
+| A source contains the quoted words | Verify that the passage supports the conclusion. Recheck saved facts after relevant changes. |
+| Average performance improves | Inspect individual losses and rank drops. Keep characters, measured tokens and cost separate. Leave unknown values blank. |
+
+For a fresh comparison, freeze the inputs and reading budget. Include ambiguous names, removed features and questions with no supporting evidence. Keep unseen cases for the final check. See [paired evaluation](EVALUATION.md).
+
+## Repositories worth learning from
+
+These projects informed the workflow. All are optional.
+
+| Repository | What we borrowed and why |
+|---|---|
+| [Superpowers](https://github.com/obra/superpowers) | Reproduce the failure and verify the fix against the original symptom to avoid speculative patches. |
+| [Agent Skills](https://github.com/addyosmani/agent-skills) | Check the installed version and owning source before following advice that may have gone stale. |
+| [Learn Harness Engineering](https://github.com/walkinglabs/learn-harness-engineering) | Save decisions, evidence and the next unresolved check so another session can resume without replaying the transcript. |
+| [TokenEconomizer](https://github.com/microsoft/TokenEconomizer) | Reuse recurring environment facts. We tried command-derived facts with automatic pruning and additional model calls disabled to limit overhead. |
+| [Sutskever 30 implementations](https://github.com/pageman/sutskever-30-implementations) | Its retrieval exercises prompted us to track where the right file ranks. Validate simulations on real tasks before relying on them. |
+| [AI Engineering from Scratch](https://github.com/rohitg00/ai-engineering-from-scratch) | Compare results per question. Its retrieval lab shows how a better average can hide a recovery guide slipping below stale instructions. |
+| [Anthropic Skills](https://github.com/anthropics/skills) | Ask what wrong answer could pass a weak assertion. Hide labels when comparing subjective outputs and check the grading evidence. |
+| [ECC](https://github.com/affaan-m/ECC) | Separate first-attempt success, eventual success and repeated reliability so a lucky retry cannot conceal a fragile process. |
+
 ## Worked example
 
 Suppose you need to check 40 configuration files for a deprecated setting.

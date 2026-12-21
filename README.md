@@ -53,9 +53,10 @@ This means that **context length, cumulative tokens processed and actual cost ar
 | Retrieve evidence in stages. | A targeted lookup often answers a narrow question without loading a whole document. | Expand around exceptions. For an exhaustive review, account for every item. |
 | Keep large outputs in files when safe. | A short report with file references avoids replaying long logs while preserving a path to the evidence. | Include the exact failing condition and relevant warnings. An inaccessible path is useless to the next assistant. |
 | Match answer length to the decision. | Repeating the plan, history and result forces more reading and generates more tokens. | Give the full derivation, evidence or tutorial when the user needs it. |
-| Delegate selectively. | A separate context can isolate a large investigation, but every agent has its own input and output costs. | Use independent review when the risk of a missed error justifies it. |
+| Delegate selectively. | A separate context can isolate a large investigation, but every agent has its own input and output costs, and recursive supervisor loops often degrade results. | Use a single-pass independent review in a fresh context when the risk of a missed error justifies it. |
+| Roll back after two failed fixes and enforce stops in code. | Patching forward on stale traces degrades working code, and prose reminders fade in long sessions. A deterministic hook or check stops loops reliably. | Continue past two attempts only after reverting to a known-good state and collecting new evidence. |
 | Fix a repeated mistake once, for its whole class. | Each rule stays enforced by a check, and the rule count stays small. | One-off judgement calls stay with a person. |
-| Switch sessions at meaningful boundaries. | A compact handoff can carry decisions forward without unrelated history. | Stay in the current thread when active debugging depends on details that would be expensive to reconstruct. |
+| Switch sessions at phase boundaries. | Oversight accuracy drops in long transcripts well before the context limit. A compact handoff carries decisions forward cleanly. | Stay in the current thread when active debugging depends on details that would be expensive to reconstruct. |
 
 ## Measured results
 
@@ -71,8 +72,8 @@ In one local trial, a shortlist returned 1,169 characters against 5,447 for a br
 
 | Observation | Follow-up |
 |---|---|
-| The assistant reports success | Check the current artifact against the original requirement. Keep self-reports separate from observed outcomes. |
-| A test command exits successfully | Confirm the intended tests ran on the right version. Count skipped, missing and failed cases. |
+| The assistant reports success | Check the current artifact against the original requirement. Re-verify after any edit, keep self-reports separate from observed outcomes, and note what was not checked. |
+| A test command exits successfully | Confirm the intended tests ran on the current state after the last edit. Count skipped, missing and failed cases. |
 | A retry succeeds | Preserve the first failure and include retry costs. Check for partial writes before repeating an action. |
 | A source contains the quoted words | Verify that the passage supports the conclusion. Recheck saved facts after relevant changes. |
 | Average performance improves | Inspect individual losses and rank drops. Keep characters, measured tokens and cost separate. Leave unknown values blank. |
@@ -116,7 +117,7 @@ The unreadable file is the important detail. Reporting only the two matches woul
 
 - **Same task, useful context** — continue in the current chat.
 - **Long task, obsolete intermediate output** — use built-in compaction if available. Preserve active errors and constraints.
-- **New milestone or unrelated task** — consider a fresh chat. For continuity, use the [handoff template](HANDOFF.md). Verify the saved state before resuming.
+- **New phase, milestone or unrelated task** — start a fresh chat (for example, between planning, implementation and independent review) rather than waiting for the hard context limit, as oversight accuracy degrades in long transcripts. For continuity, use the [handoff template](HANDOFF.md). Verify the saved state before resuming.
 
 ## Evidence and further reading
 
@@ -125,5 +126,11 @@ The unreadable file is the important detail. Reporting only the two matches woul
 - [Google's agent architecture](https://developers.googleblog.com/architecting-efficient-context-aware-multi-agent-framework-for-production/) separates durable artifacts from the context needed for one call.
 - [Anthropic's long-running agent experiments](https://www.anthropic.com/research/effective-harnesses-for-long-running-agents) illustrate progress files and verification across sessions.
 - [Lindenbauer and colleagues, The Complexity Trap](https://arxiv.org/abs/2508.21433) compare hiding older tool outputs with model-generated summaries on software engineering tasks.
+- [Gloaguen and colleagues, Evaluating AGENTS.md](https://arxiv.org/abs/2602.11988) show that bloated repository-level context files raise cost without reliably improving coding agent solve rates.
+- [SlopCodeBench](https://arxiv.org/abs/2603.24755) documents rapid structural erosion across multi-turn iterative edits and shows that quality prompts alone do not halt iterative decay.
+- [Martin and Roger, Classifier Context Rot](https://arxiv.org/abs/2605.12366) measure sharp degradation in model monitor accuracy as session transcripts grow.
+- [Zhao and colleagues, Failure is a Process](https://arxiv.org/abs/2607.09510) analyse 3,843 CLI coding trajectories and find that decisive errors typically occur early as silent false premises before visible failure.
+- [Gao, Yang and Yang, Looping Is Not Reliability](https://arxiv.org/abs/2607.24604) show that unchecked fix-on-fix loops and stale execution traces degrade working solutions, motivating state-bound verification and rollback.
+- [When Do Agent Loops Mistake Stagnation for Progress?](https://arxiv.org/abs/2607.25152) demonstrates self-evaluation bias in autonomous loops without out-of-band external verification.
 
 These techniques depend on the model, task and tools. No universal savings percentage is implied.

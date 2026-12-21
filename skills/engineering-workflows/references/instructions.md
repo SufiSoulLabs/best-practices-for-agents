@@ -1,10 +1,10 @@
 # Keep standing instructions small and enforced
 
-Give each kind of information one home. Keep the project instruction file short: what the project is, where things live and the few rules that always apply. Keep rules in one ledger, open work in the issue tracker and decisions in a dated log. The instruction file holds no to-do list.
+Give each kind of information one home. Keep the project instruction file short: what the project is, where things live and the few non-obvious rules that always apply. Bloated static context files raise token cost without reliably improving task completion. Keep rules in one ledger, open work in the issue tracker and decisions in a dated log. The instruction file holds no to-do list.
 
 **Fix the class, not the incident.** State the general principle and use the incident as its example. Before adding a rule, extend one that already covers the class. Retire a rule with a date and reason instead of deleting it. Ask whether each change adds or removes. Tighten only after a real failure, not in advance.
 
-**Record how each rule is enforced.** For every rule note why it exists and what catches a breach: a test, a script, an independent reviewer or the owner. A rule that lives only in a prompt gets skipped. Rules that only a person can catch are the next to turn into code.
+**Record how each rule is enforced.** For every rule note why it exists and what catches a breach: a pre-tool hook, a test, a linter, an independent reviewer or the owner. A rule that lives only in a prompt gets skipped under iterative pressure. Rules that only a person can catch are the next to turn into deterministic checks or hooks.
 
 **Pair counts with a meaning check.** Length limits and keyword checks are easy to satisfy with nonsense. Add a check that the output does its job, judged by a fresh reader with only the output in hand.
 

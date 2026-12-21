@@ -1,4 +1,4 @@
-# Best practices for token utilisation
+# Best Practices for Agents
 
 **Maximise useful work per token.** A short answer that forces three corrections can cost more than one careful answer. Judge efficiency by the work completed and verified.
 
@@ -9,7 +9,7 @@
 Send this message to an assistant that can open public links.
 
 ```text
-Read https://raw.githubusercontent.com/SufiSoulLabs/token-utilisation/main/AGENTS.md
+Read https://raw.githubusercontent.com/SufiSoulLabs/best-practices-for-agents/main/AGENTS.md
 Apply those preferences to this task. If you cannot read the file, tell me.
 Goal: [what I need]
 Done when: [how to verify it]
@@ -27,8 +27,8 @@ Try the [replay experiment](SETUP.md#stress-test-repeated-context) to see how ba
 [Setup and examples](SETUP.md) cover local decision memory, source lookup, batch execution with saved logs, and a benchmark that compares 12 retrieval configurations. Core commands use only Python 3.10+. Token counting and offline semantic suggestions are optional.
 
 ```sh
-git clone https://github.com/SufiSoulLabs/token-utilisation.git
-cd token-utilisation
+git clone https://github.com/SufiSoulLabs/best-practices-for-agents.git
+cd best-practices-for-agents
 python3 toolkit.py doctor
 python3 toolkit.py lookup --notes examples/notes.json "orders" "billing"
 ```

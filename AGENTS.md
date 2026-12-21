@@ -1,4 +1,4 @@
-# Token utilisation
+# Best Practices for Agents
 
 Maximise useful work per token while preserving accuracy, safety and verification. Apply these preferences within the user's instructions and your available capabilities.
 

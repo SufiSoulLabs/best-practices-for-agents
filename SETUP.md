@@ -7,8 +7,8 @@ The [AI instructions](AGENTS.md) work on their own. These tools are for assistan
 Use Python 3.10 or newer. The core needs no package installation, account or API key. On Windows use `py -3` in place of `python3` if needed.
 
 ```sh
-git clone https://github.com/SufiSoulLabs/token-utilisation.git
-cd token-utilisation
+git clone https://github.com/SufiSoulLabs/best-practices-for-agents.git
+cd best-practices-for-agents
 python3 toolkit.py doctor
 python3 toolkit.py lookup --notes examples/notes.json "orders" "monthly boundaries"
 python3 toolkit.py search HANDOFF.md -q "refund midnight" -q "order ID"

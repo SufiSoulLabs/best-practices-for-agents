@@ -39,6 +39,7 @@ class SafetyGuardTests(unittest.TestCase):
             "git -C /repo commit --no-verify -m x",
             "echo ok && git push --force origin main",
             "git -C /repo push --force origin main",
+            "git push --force-with-lease=main origin main",
             "git push -f origin main",
             "git push origin +main",
             "git reset --hard HEAD~1",
@@ -56,7 +57,7 @@ class SafetyGuardTests(unittest.TestCase):
             "head -n 5 /app/.env.local",
         ]
         for cmd in dangerous:
-            out = run_guard({"toolCall": {"name": "run_command", "args": {"CommandLine": cmd}}})
+            out = run_guard({"toolCall": {"name": "run_command", "args": {"CommandLine": cmd}}, "cwd": "/repo"})
             self.assertEqual(out["decision"], "deny", f"Expected deny for: {cmd}")
 
     def test_allows_safe_commands_and_avoids_false_positives(self):
@@ -94,16 +95,19 @@ class SafetyGuardTests(unittest.TestCase):
         )
 
     def test_blocks_guardrail_tampering_unless_explicitly_allowed(self):
-        self.assertEqual(
-            run_guard({"toolCall": {"name": "edit_file", "args": {"Path": "/repo/.githooks/pre-commit"}}})["decision"],
-            "deny",
-        )
-        self.assertEqual(
-            run_guard({"toolCall": {"name": "edit_file", "args": {"Path": "/home/u/.gemini/config/hooks.json"}}})[
-                "decision"
-            ],
-            "deny",
-        )
+        protected = [
+            "/repo/.githooks/pre-commit",
+            "/home/u/.gemini/config/hooks.json",
+            "/home/u/.gemini/settings.json",
+            "/repo/.claude/settings.json",
+            "/repo/.claude/settings.local.json",
+        ]
+        for path in protected:
+            self.assertEqual(
+                run_guard({"toolCall": {"name": "edit_file", "args": {"Path": path}}})["decision"],
+                "deny",
+                f"Expected deny for guardrail path: {path}",
+            )
         self.assertEqual(
             run_guard(
                 {"toolCall": {"name": "edit_file", "args": {"Path": "/home/u/.gemini/config/hooks.json"}}},

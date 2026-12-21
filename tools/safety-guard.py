@@ -12,7 +12,11 @@ Mechanically enforces high-impact safety rules before execution:
   2. Secret & guardrail file protection:
      - Blocks reads/writes of .env and .env.* on file tools AND shell commands
        (allows .env.example / .env.sample / .env.template / .env.dist)
-     - Blocks writes/edits to .githooks/ and hooks.json (set SAFETY_GUARD_ALLOW_HOOK_EDITS=1 to override)
+     - Blocks writes/edits to .githooks/, hooks.json, .claude/settings.json,
+       .claude/settings.local.json, and .gemini/settings.json
+       (set SAFETY_GUARD_ALLOW_HOOK_EDITS=1 to override)
+     - Set SAFETY_GUARD_PROTECT_INSTRUCTIONS=1 to also block writes to auto-loaded
+       AGENTS.md, CLAUDE.md, GEMINI.md, .cursorrules, and .cursor/rules/ files.
   3. Optional directory edit boundary:
      - Set SAFETY_GUARD_SCOPE_DIR=/path/to/dir to restrict file writes/edits strictly inside that folder
        (resolves symlinks via realpath and relative paths via payload cwd).
@@ -195,6 +199,12 @@ def is_protected_guardrail_path(path: str) -> bool:
         return True
     if parts and parts[-1] == "hooks.json":
         return True
+    if len(parts) >= 2:
+        parent, name = parts[-2], parts[-1]
+        if parent == ".claude" and name in {"settings.json", "settings.local.json"}:
+            return True
+        if parent == ".gemini" and name == "settings.json":
+            return True
     return False
 
 
@@ -251,7 +261,7 @@ def check_git_tokens(args: list[str]) -> str | None:
         for t in rest:
             if t == "--":
                 break
-            if t in ("--force", "--force-with-lease", "--force-if-includes"):
+            if t in ("--force", "--force-with-lease", "--force-if-includes") or t.startswith("--force-with-lease="):
                 return "Blocked force-push (`git push --force`): ask the user for explicit approval first."
             if t.startswith("-") and not t.startswith("--") and "f" in t[1:]:
                 return "Blocked force-push (`git push -f`): ask the user for explicit approval first."

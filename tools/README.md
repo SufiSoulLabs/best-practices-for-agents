@@ -14,7 +14,7 @@ Mechanically enforces the **2-Strike Rollback Rule** outside the model's prompt 
 - **Shell commands:** Trips (`deny`) on the 3rd identical non-read-only command within 180 seconds. Read-only inspection commands (`ls`, `cat`, `head`, `tail`, `rg`, `grep`, `git status/diff/log/branch/show`) never trip.
 - **No deadlock, fail-open:** After tripping once, the hook resets that target's counter so the agent can proceed cleanly after inspecting `git diff` and rolling back or forming a new hypothesis. Empty or malformed stdin returns `allow`.
 
-**Tuning env vars:** `LOOP_BRAKE_STRIKES` (default `3`), `LOOP_BRAKE_WINDOW_SEC` (default `180`), `LOOP_BRAKE_MIN_GAP_SEC` (default `3.0`), `LOOP_BRAKE_STATE` (default `/tmp/agent-doom-loop-state.json`).
+**Tuning env vars:** `LOOP_BRAKE_STRIKES` (default `3`), `LOOP_BRAKE_WINDOW_SEC` (default `180`), `LOOP_BRAKE_MIN_GAP_SEC` (default `3.0`), `LOOP_BRAKE_STATE` (default `/tmp/agent-doom-loop-state-<uid>.json`).
 
 ---
 
@@ -23,7 +23,7 @@ Mechanically enforces the **2-Strike Rollback Rule** outside the model's prompt 
 Mechanically enforces high-impact safety rules before execution using Python 3.10+ stdlib only (**fails closed** on malformed non-empty JSON):
 
 - **Destructive commands** (token-parsed across chained segments after `&&`, `||`, `;`, `|`, `\n`, `bash -c`, `$(...)` and backticks): blocks `git commit --no-verify`/`-n` (ignoring `-m` message text), `git push --force`/`-f`/`--force-with-lease`/`+refspec` (including with `git -C`), `git reset --hard`, `git clean -f`, recursive `rm -r`/`-rf` outside `/tmp` (including `/bin/rm` and `sudo rm`), and SQL `DROP TABLE`/`DROP DATABASE`/`TRUNCATE TABLE` on DB/script runners (avoiding false positives on `grep`/`echo`/commit messages).
-- **Secret & guardrail files:** Blocks reads/writes of `.env` and `.env.*` on both file tools and shell commands (allows `.env.example`/`.sample`/`.template`), and blocks writes to `.githooks/` and `hooks.json` unless `SAFETY_GUARD_ALLOW_HOOK_EDITS=1`. Set `SAFETY_GUARD_PROTECT_INSTRUCTIONS=1` during autonomous or untrusted runs to also block writes to auto-loaded `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules` and `.cursor/rules/` files.
+- **Secret & guardrail files:** Blocks reads/writes of `.env` and `.env.*` on both file tools and shell commands (allows `.env.example`/`.sample`/`.template`), and blocks writes to `.githooks/`, `hooks.json`, `.claude/settings.json`, `.claude/settings.local.json`, and `.gemini/settings.json` unless `SAFETY_GUARD_ALLOW_HOOK_EDITS=1`. Set `SAFETY_GUARD_PROTECT_INSTRUCTIONS=1` during autonomous or untrusted runs to also block writes to auto-loaded `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules` and `.cursor/rules/` files.
 - **Optional edit scope freeze:** Set `SAFETY_GUARD_SCOPE_DIR=/path/to/dir` to restrict all file edits strictly inside one directory during risky refactors (resolves symlinks via `realpath` and relative paths via `cwd`).
 - **What it catches vs. misses:** `safety-guard.py` is a fast guardrail against impulsive agent mistakes, not a replacement for an OS sandbox or platform permissions. It will not stop arbitrary scripts (`python3 -c 'os.remove(...)'`), shell variable indirection (`X=rm; $X -rf /`), or shell redirections writing outside `SAFETY_GUARD_SCOPE_DIR`.
 
@@ -83,7 +83,7 @@ Back up your existing config first (for example `cp ~/.gemini/config/hooks.json 
 
 Point the hook `command` at `python3 -I /ABSOLUTE/PATH/TO/best-practices-for-agents/tools/doom-loop-brake.py` (or `safety-guard.py`). Both scripts automatically detect `hook_event_name: "BeforeTool"` (Gemini CLI) and `preToolUse` / `beforeShellExecution` (Cursor) and return the matching JSON decision schema.
 
-**Undo:** Restore your backed-up hook config and optionally remove `/tmp/agent-doom-loop-state.json`.
+**Undo:** Restore your backed-up hook config and optionally remove `/tmp/agent-doom-loop-state-$(id -u).json`.
 
 Run the full test suite from the repository root:
 

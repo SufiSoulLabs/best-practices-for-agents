@@ -5,6 +5,7 @@
   "version": "1.0.0",
   "description": "Lean coding-agent rules, eleven on-demand engineering workflow guides, and zero-dependency PreToolUse guardrails.",
   "repository": "https://github.com/SufiSoulLabs/best-practices-for-agents",
+  "license": "MIT",
   "keywords": [
     "agents",
     "coding-agents",

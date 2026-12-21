@@ -40,8 +40,16 @@ def find_broken_relative_links(md_path: Path, text: str) -> list[str]:
 
 class RepoIntegrityTests(unittest.TestCase):
     def test_agents_md_stays_lean(self):
-        lines = (ROOT / "AGENTS.md").read_text(encoding="utf-8").splitlines()
+        text = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
+        lines = text.splitlines()
+        words = len(text.split())
         self.assertLessEqual(len(lines), 25, f"AGENTS.md grew to {len(lines)} lines")
+        self.assertLessEqual(words, 260, f"AGENTS.md grew to {words} words")
+
+    def test_license_matches_plugin_json(self):
+        self.assertTrue((ROOT / "LICENSE").exists(), "Missing LICENSE file")
+        data = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
+        self.assertEqual(data.get("license"), "MIT")
 
     def test_claude_md_bridges_agents_md(self):
         text = (ROOT / "CLAUDE.md").read_text(encoding="utf-8").strip()

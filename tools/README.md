@@ -22,9 +22,10 @@ Mechanically enforces the **2-Strike Rollback Rule** outside the model's prompt 
 
 Mechanically enforces high-impact safety rules before execution using Python 3.10+ stdlib only (**fails closed** on malformed non-empty JSON):
 
-- **Destructive commands** (checked across every segment in chains after `&&`, `||`, `;`, `|` and inside `bash -c`): blocks `git commit --no-verify`/`-n`, `git push --force`/`-f`/`--force-with-lease`, `git reset --hard`, `git clean -f`, recursive `rm -r`/`-rf` outside `/tmp`, and SQL `DROP TABLE`/`DROP DATABASE`/`TRUNCATE TABLE`.
-- **Secret & guardrail files:** Blocks reads/writes of `.env` and `.env.*` (allows `.env.example`/`.sample`/`.template`), and blocks writes to `.githooks/` and `hooks.json` unless `SAFETY_GUARD_ALLOW_HOOK_EDITS=1`.
-- **Optional edit scope freeze:** Set `SAFETY_GUARD_SCOPE_DIR=/path/to/dir` to restrict all file edits strictly inside one directory during risky refactors.
+- **Destructive commands** (token-parsed across chained segments after `&&`, `||`, `;`, `|`, `\n`, `bash -c`, `$(...)` and backticks): blocks `git commit --no-verify`/`-n` (ignoring `-m` message text), `git push --force`/`-f`/`--force-with-lease`/`+refspec` (including with `git -C`), `git reset --hard`, `git clean -f`, recursive `rm -r`/`-rf` outside `/tmp` (including `/bin/rm` and `sudo rm`), and SQL `DROP TABLE`/`DROP DATABASE`/`TRUNCATE TABLE` on DB/script runners (avoiding false positives on `grep`/`echo`/commit messages).
+- **Secret & guardrail files:** Blocks reads/writes of `.env` and `.env.*` on both file tools and shell commands (allows `.env.example`/`.sample`/`.template`), and blocks writes to `.githooks/` and `hooks.json` unless `SAFETY_GUARD_ALLOW_HOOK_EDITS=1`.
+- **Optional edit scope freeze:** Set `SAFETY_GUARD_SCOPE_DIR=/path/to/dir` to restrict all file edits strictly inside one directory during risky refactors (resolves symlinks via `realpath` and relative paths via `cwd`).
+- **What it catches vs. misses:** `safety-guard.py` is a fast guardrail against impulsive agent mistakes, not a replacement for an OS sandbox or platform permissions. It will not stop arbitrary scripts (`python3 -c 'os.remove(...)'`), shell variable indirection (`X=rm; $X -rf /`), or shell redirections writing outside `SAFETY_GUARD_SCOPE_DIR`.
 
 ---
 

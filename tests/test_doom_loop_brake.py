@@ -122,7 +122,22 @@ class DoomLoopBrakeTests(unittest.TestCase):
     def test_readonly_commands_never_trip(self):
         for t in (300.0, 305.0, 310.0, 315.0):
             self.assertEqual(self.agy(t, "run_command", {"CommandLine": "git status"})["decision"], "allow")
-            self.assertEqual(self.agy(t, "run_command", {"CommandLine": "git diff"})["decision"], "allow")
+            self.assertEqual(self.agy(t, "run_command", {"CommandLine": "git diff | head -n 20"})["decision"], "allow")
+
+    def test_readonly_prefix_chained_with_mutating_command_still_trips(self):
+        self.assertEqual(self.agy(350.0, "run_command", {"CommandLine": "echo retry && pytest tests/"})["decision"], "allow")
+        self.assertEqual(self.agy(360.0, "run_command", {"CommandLine": "echo retry && pytest tests/"})["decision"], "allow")
+        self.assertEqual(self.agy(370.0, "run_command", {"CommandLine": "echo retry && pytest tests/"})["decision"], "deny")
+
+    def test_relative_edit_paths_respect_payload_cwd(self):
+        p1 = {"toolCall": {"name": "edit_file", "args": {"Path": "app.py"}}, "cwd": "/tmp/repo-a"}
+        p2 = {"toolCall": {"name": "edit_file", "args": {"Path": "app.py"}}, "cwd": "/tmp/repo-b"}
+        self.assertEqual(run_hook(self.state, 500.0, p1)["decision"], "allow")
+        self.assertEqual(run_hook(self.state, 510.0, p1)["decision"], "allow")
+        # Same basename in a different cwd does NOT trip repo-a's counter
+        self.assertEqual(run_hook(self.state, 520.0, p2)["decision"], "allow")
+        # Third separate-turn edit in repo-a trips cleanly
+        self.assertEqual(run_hook(self.state, 530.0, p1)["decision"], "deny")
 
     def test_window_expiry_resets_strikes(self):
         self.assertEqual(self.agy(400.0, "edit_file", {"Path": "/tmp/b.py"})["decision"], "allow")

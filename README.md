@@ -22,7 +22,7 @@ If the assistant cannot open links, paste or attach [AGENTS.md](AGENTS.md). Tool
 
 Empirical 2026 agent studies converge on one rule: **keep pre-action prompts and tool suites lean, and enforce hard stops in code**. Bloated instruction files raise cost without improving solve rates, and prose reminders fade mid-session.
 
-1. **Lean root rules ([AGENTS.md](AGENTS.md), 18 lines):** Cover only the high-leverage defaults—verify premises against real files before editing, roll back after two failed fixes, separate self-reports from observed checks, and state what was not checked.
+1. **Lean root rules ([AGENTS.md](AGENTS.md), ~250 words):** Cover only the high-leverage defaults—verify premises against real files before editing, roll back after two failed fixes, separate self-reports from observed checks, and state what was not checked.
 2. **Cherry-pick 1–2 standalone skills (don't install mega-packs):** Audit actual `SKILL.md` and hook source files (never READMEs or star counts). Copy only the individual skills that solve a recurring failure you actually hit, so they load on demand instead of bloating every session.
 3. **Mechanical `PreToolUse` guardrails ([tools/doom-loop-brake.py](tools/doom-loop-brake.py) & [tools/safety-guard.py](tools/safety-guard.py)):** Zero-dependency Python hooks supporting Antigravity, Claude Code, Gemini CLI and Cursor—stopping 3-strike edit/retry loops, chained destructive commands, `.env` leaks, guardrail tampering and out-of-scope edits outside the prompt.
 4. **On-demand workflow guides ([Engineering Workflows](skills/engineering-workflows/SKILL.md)):** Eleven short guides for design, debugging, review, recovery, handoff and instruction hygiene. Open the relevant guide only when a task carries that risk.
@@ -107,11 +107,24 @@ Blocked: legacy.yml:31 has invalid indentation. Its status is unknown.
 
 The unreadable file is the important detail. Reporting only the two matches would hide incomplete coverage.
 
-## When to keep or restart a chat
+## Make your repo agent-ready
+
+Agent quality depends at least as much on repository legibility as on prompting:
+
+- **One fast `<10s` `verify` command + strict types:** Static typecheckers (`tsc`, `pyright`) and fast quiet tests catch whole classes of errors automatically on every edit.
+- **Machine-enforced module boundaries:** Prefer linters and boundary tests over prose architecture rules.
+- **Ground on installed versions and current docs:** Check lockfiles, `.venv`/`node_modules` source, or current docs before coding against fast-moving APIs.
+- **Cheap specimen first for ambiguous or creative work:** Start with one wireframe, still frame, golden JSON or 30-line spike—and anchor taste with 1 good example, 1 bad example and explicit bans instead of adjectives.
+- **Small diffs + plain-English walkthroughs:** Keep changes small enough to review in a minute, and require a short walkthrough on state, auth or money edits to prevent cognitive debt.
+
+## When to keep, trim or route a chat
 
 - **Same task, useful context** — continue in the current chat.
-- **Long task, obsolete intermediate output** — use built-in compaction if available. Preserve active errors and constraints.
-- **New phase, milestone or unrelated task** — start a fresh chat (for example, between planning, implementation and independent review) rather than waiting for the hard context limit, as oversight accuracy degrades in long transcripts. For continuity, use the [handoff template](HANDOFF.md). Verify the saved state before resuming.
+- **Dead-end turn** — rewind or fork before the bad turn instead of piling correction turns on top.
+- **Noisy search or huge log dive** — isolate it in a disposable read-only subagent (**context vacuum**) that returns a short brief.
+- **Long task, obsolete intermediate output** — compact once if available, preserving active errors and constraints.
+- **New phase, milestone or unrelated task** — start a fresh chat (for example, between planning, implementation and independent review) using the [handoff template](HANDOFF.md), and verify saved state before resuming.
+- **Tool diet & model routing** — disable unused MCP servers/skills so schema overhead doesn't tax every turn, and match model tier/effort to task risk (frontier/higher effort for architecture, security and subtle bugs; fast/cheaper models for boilerplate and mechanical edits).
 
 ## Evidence and further reading
 

@@ -7,7 +7,7 @@ Mechanically enforces the 2-Strike Rollback Rule (arXiv:2607.24604, Jul 2026):
     within 180s. Multiple parallel edits to one file in the same turn (dt < 3s)
     are allowed without penalty.
   - Shell commands: trips on the 3rd identical non-read-only command within 180s.
-    Read-only inspection commands (git status/diff/log, ls, cat, rg, etc.) never trip.
+    Commands are treated as read-only ONLY when every chained segment is read-only.
 
 Supports 4 coding-agent hook schemas on stdin:
   - Antigravity (`toolCall`)
@@ -23,9 +23,16 @@ import json
 import os
 import re
 import sys
+import tempfile
 import time
 
-STATE_PATH = os.environ.get("LOOP_BRAKE_STATE", "/tmp/agent-doom-loop-state.json")
+
+def default_state_path() -> str:
+    uid = os.getuid() if hasattr(os, "getuid") else "user"
+    return os.path.join(tempfile.gettempdir(), f"agent-doom-loop-state-{uid}.json")
+
+
+STATE_PATH = os.environ.get("LOOP_BRAKE_STATE") or default_state_path()
 WINDOW_SEC = float(os.environ.get("LOOP_BRAKE_WINDOW_SEC", "180"))
 MIN_TURN_GAP_SEC = float(os.environ.get("LOOP_BRAKE_MIN_GAP_SEC", "3.0"))
 STRIKE_LIMIT = int(os.environ.get("LOOP_BRAKE_STRIKES", "3"))
@@ -61,21 +68,77 @@ def respond(protocol: str, decision: str, reason: str = "") -> None:
     sys.exit(0)
 
 
-def parse_payload(payload: dict) -> tuple[str, str, dict]:
+def parse_payload(payload: dict) -> tuple[str, str, dict, str]:
+    cwd = str(payload.get("cwd") or "").strip() or os.getcwd()
     if "toolCall" in payload and isinstance(payload["toolCall"], dict):
         tc = payload["toolCall"]
-        return "antigravity", str(tc.get("name") or ""), tc.get("args") or {}
+        return "antigravity", str(tc.get("name") or ""), tc.get("args") or {}, cwd
 
     event = str(payload.get("hook_event_name") or "")
     if event == "BeforeTool":
-        return "gemini", str(payload.get("tool_name") or ""), payload.get("tool_input") or {}
+        return "gemini", str(payload.get("tool_name") or ""), payload.get("tool_input") or {}, cwd
     if event == "beforeShellExecution" or ("command" in payload and "tool_name" not in payload):
-        return "cursor", "Shell", {"command": payload.get("command") or ""}
+        return "cursor", "Shell", {"command": payload.get("command") or ""}, cwd
     if event == "preToolUse":
-        return "cursor", str(payload.get("tool_name") or ""), payload.get("tool_input") or {}
+        return "cursor", str(payload.get("tool_name") or ""), payload.get("tool_input") or {}, cwd
     if "tool_name" in payload:
-        return "claude", str(payload.get("tool_name") or ""), payload.get("tool_input") or {}
-    return "antigravity", "", {}
+        return "claude", str(payload.get("tool_name") or ""), payload.get("tool_input") or {}, cwd
+    return "antigravity", "", {}, cwd
+
+
+def split_shell_segments(cmd: str) -> list[str]:
+    """Split a shell command on &&, ||, ;, | and newlines outside quotes."""
+    parts: list[str] = []
+    buf: list[str] = []
+    in_sq = False
+    in_dq = False
+    i = 0
+    n = len(cmd)
+    while i < n:
+        ch = cmd[i]
+        if ch == "\\" and not in_sq and i + 1 < n:
+            buf.append(ch)
+            buf.append(cmd[i + 1])
+            i += 2
+            continue
+        if ch == "'" and not in_dq:
+            in_sq = not in_sq
+            buf.append(ch)
+            i += 1
+            continue
+        if ch == '"' and not in_sq:
+            in_dq = not in_dq
+            buf.append(ch)
+            i += 1
+            continue
+        if not in_sq and not in_dq:
+            if cmd[i:i + 2] in ("&&", "||"):
+                seg = "".join(buf).strip()
+                if seg:
+                    parts.append(seg)
+                buf = []
+                i += 2
+                continue
+            if ch in (";", "|", "\n"):
+                seg = "".join(buf).strip()
+                if seg:
+                    parts.append(seg)
+                buf = []
+                i += 1
+                continue
+        buf.append(ch)
+        i += 1
+    seg = "".join(buf).strip()
+    if seg:
+        parts.append(seg)
+    return parts
+
+
+def is_all_readonly(cmd: str) -> bool:
+    segments = split_shell_segments(cmd)
+    if not segments:
+        return True
+    return all(READONLY_CMD_RE.match(seg) is not None for seg in segments)
 
 
 def load_state(path: str, now: float) -> dict:
@@ -116,7 +179,7 @@ def main() -> None:
     if not isinstance(payload, dict):
         respond("antigravity", "allow")
 
-    protocol, tool_name, args = parse_payload(payload)
+    protocol, tool_name, args, cwd = parse_payload(payload)
     if not isinstance(args, dict):
         respond(protocol, "allow")
 
@@ -126,13 +189,15 @@ def main() -> None:
         target = str(args.get("Path") or args.get("file_path") or args.get("path") or "").strip()
         if not target:
             respond(protocol, "allow")
-        key = f"edit:{os.path.abspath(target)}"
+        full = target if os.path.isabs(target) else os.path.join(cwd, target)
+        key = f"edit:{os.path.abspath(full)}"
         label = os.path.basename(target)
         enforce_turn_gap = True
     elif tool_name in CMD_TOOLS:
-        cmd = " ".join(str(args.get("CommandLine") or args.get("command") or "").split())
-        if not cmd or READONLY_CMD_RE.match(cmd):
+        raw_cmd = str(args.get("CommandLine") or args.get("command") or "").strip()
+        if not raw_cmd or is_all_readonly(raw_cmd):
             respond(protocol, "allow")
+        cmd = " ".join(raw_cmd.split())
         digest = hashlib.sha256(cmd.encode("utf-8")).hexdigest()[:12]
         key = f"cmd:{digest}"
         label = cmd[:70] + ("..." if len(cmd) > 70 else "")

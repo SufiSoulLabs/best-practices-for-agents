@@ -1,6 +1,6 @@
 # Best Practices for Agents
 
-**Maximise verified work per session and break recursive failure loops.** A quick guess that triggers three correction turns costs far more than one grounded, verified pass. Judge efficiency by verified outcomes, not prompt cleverness.
+**Get the best work out of AI agents while protecting against common failures.** A quick guess that triggers three correction turns costs far more than one grounded, verified pass. Judge efficiency by verified outcomes, not prompt cleverness.
 
 [Instructions for any AI](AGENTS.md) · [Session handoff](HANDOFF.md) · [Engineering workflows](skills/engineering-workflows/SKILL.md) · [Circuit breaker & tools](tools/README.md) · [How to measure results](MEASURE.md)
 
@@ -57,13 +57,15 @@ See [tools/README.md](tools/README.md) for copy-paste `PreToolUse` setup for bot
 | Practice | Why it helps | When to make an exception |
 |---|---|---|
 | State the goal, constraints and acceptance test together. | The assistant can finish routine work without waiting for repeated instructions to continue. | Pause for missing authority or a choice that changes the outcome. |
+| Frame trade-offs neutrally and ask for objections first. | Models tend to agree with the user's preferred option; hiding your preference surfaces real flaws early. | When a requirement is already fixed and non-negotiable. |
 | Verify premises against actual files before editing. | Decisive errors strike early as silent false premises before any failure is visible. | Pure greenfield work with no existing code or config. |
+| Keep math, bounds, retries and spend caps in plain code. | Deterministic code enforces limits reliably while freeing the model to focus on judgement and generation. | Throwaway exploratory scripts with no external spend or state risk. |
 | Keep stable instructions short. Load specialist material on demand. | Rules repeated on every call consume space and dilute attention. Stable prefixes also help compatible caches. | Keep safety, privacy and required verification rules available throughout. |
 | Roll back after two failed fixes and enforce stops in code. | Patching forward on stale traces degrades working code, and prose reminders fade in long sessions. A deterministic hook stops loops reliably. | Continue past two attempts only after reverting to a known-good state and collecting new evidence. |
-| Batch predictable work and keep bulky logs out of chat. | Code can filter, join and count results without a model call between every step, while preserving failure lines and source paths. | Inspect intermediate results when they determine what is safe or sensible to do next. |
-| Match answer length to the decision. | Repeating the plan, history and result forces more reading and generates more tokens. | Give the full derivation, evidence or tutorial when the user needs it. |
-| Delegate selectively. | A separate context can isolate a large investigation, but every agent has its own cost, and recursive supervisor loops often degrade results. | Use a single-pass independent review in a fresh context when the risk of a missed error justifies it. |
-| Fix a repeated mistake once, for its whole class. | Each rule stays enforced by a check, and the rule count stays small. | One-off judgement calls stay with a person. |
+| Run checks quietly and inspect real output artifacts. | Quiet flags (`-q`) keep passing noise out of context, self-teaching guardrail errors speed fixes, and inspecting real UI/media catches bugs green exits miss. | Keep verbose logs when diagnosing an intermittent or opaque failure. |
+| Protect agent boundaries and guardrails. | Avoid mixing secrets, untrusted web text and outbound actions; verify unfamiliar packages and cloned repo hooks; block `--no-verify` and guardrail tampering. | Relax only inside an isolated, zero-secret disposable sandbox. |
+| Delegate selectively and review without style nitpicks. | Every extra agent adds cost, and recursive supervisor loops often degrade results. Single-pass fresh-context reviews focused on spec correctness prevent churn. | Use independent review when the risk of a missed error justifies it. |
+| Fix a repeated mistake once and delete dead replacements. | Each rule stays enforced by a check, obsolete rules get pruned as models improve, and one-in-one-out cleanup prevents legacy graveyards. | One-off judgement calls stay with a person. |
 | Switch sessions at phase boundaries. | Oversight accuracy drops in long transcripts well before the context limit. A compact handoff carries decisions forward cleanly. | Stay in the current thread when active debugging depends on details that would be expensive to reconstruct. |
 
 ## Check results before claiming

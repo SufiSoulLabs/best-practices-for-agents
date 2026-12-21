@@ -31,7 +31,7 @@ Mechanically enforces high-impact safety rules before execution using Python 3.1
 
 ### Wire hooks into your coding agent
 
-Back up your existing config first (for example `cp ~/.gemini/config/hooks.json ~/.gemini/config/hooks.json.bak`).
+Back up your existing config first (for example `cp ~/.gemini/config/hooks.json ~/.gemini/config/hooks.json.bak`). Invoke hooks with `python3 -I` (isolated mode) so a cloned repository cannot hijack stdlib imports via `PYTHONPATH` or files in the working directory.
 
 #### Antigravity (`~/.gemini/config/hooks.json`)
 
@@ -41,13 +41,13 @@ Back up your existing config first (for example `cp ~/.gemini/config/hooks.json 
     "PreToolUse": [
       {
         "name": "doom-loop-brake",
-        "command": "python3 /ABSOLUTE/PATH/TO/best-practices-for-agents/tools/doom-loop-brake.py",
+        "command": "python3 -I /ABSOLUTE/PATH/TO/best-practices-for-agents/tools/doom-loop-brake.py",
         "matcher": { "toolNames": ["edit_file", "run_command"] },
         "timeout": 5
       },
       {
         "name": "safety-guard",
-        "command": "python3 /ABSOLUTE/PATH/TO/best-practices-for-agents/tools/safety-guard.py",
+        "command": "python3 -I /ABSOLUTE/PATH/TO/best-practices-for-agents/tools/safety-guard.py",
         "matcher": { "toolNames": ["read_file", "edit_file", "write_file", "run_command"] },
         "timeout": 5
       }
@@ -65,13 +65,13 @@ Back up your existing config first (for example `cp ~/.gemini/config/hooks.json 
       {
         "matcher": "Edit|MultiEdit|Write|Bash",
         "hooks": [
-          { "type": "command", "command": "python3 /ABSOLUTE/PATH/TO/best-practices-for-agents/tools/doom-loop-brake.py" }
+          { "type": "command", "command": "python3 -I /ABSOLUTE/PATH/TO/best-practices-for-agents/tools/doom-loop-brake.py" }
         ]
       },
       {
         "matcher": "Read|Edit|MultiEdit|Write|Bash",
         "hooks": [
-          { "type": "command", "command": "python3 /ABSOLUTE/PATH/TO/best-practices-for-agents/tools/safety-guard.py" }
+          { "type": "command", "command": "python3 -I /ABSOLUTE/PATH/TO/best-practices-for-agents/tools/safety-guard.py" }
         ]
       }
     ]
@@ -81,7 +81,7 @@ Back up your existing config first (for example `cp ~/.gemini/config/hooks.json 
 
 #### Gemini CLI (`~/.gemini/settings.json` — `BeforeTool`) & Cursor (`.cursor/hooks.json` — `preToolUse` / `beforeShellExecution`)
 
-Point the hook `command` at `python3 /ABSOLUTE/PATH/TO/best-practices-for-agents/tools/doom-loop-brake.py` (or `safety-guard.py`). Both scripts automatically detect `hook_event_name: "BeforeTool"` (Gemini CLI) and `preToolUse` / `beforeShellExecution` (Cursor) and return the matching JSON decision schema.
+Point the hook `command` at `python3 -I /ABSOLUTE/PATH/TO/best-practices-for-agents/tools/doom-loop-brake.py` (or `safety-guard.py`). Both scripts automatically detect `hook_event_name: "BeforeTool"` (Gemini CLI) and `preToolUse` / `beforeShellExecution` (Cursor) and return the matching JSON decision schema.
 
 **Undo:** Restore your backed-up hook config and optionally remove `/tmp/agent-doom-loop-state.json`.
 

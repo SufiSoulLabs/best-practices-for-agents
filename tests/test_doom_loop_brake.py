@@ -16,7 +16,7 @@ def run_hook(state_path: str, now: float, payload: dict) -> dict:
     env["LOOP_BRAKE_STATE"] = state_path
     env["LOOP_BRAKE_NOW"] = str(now)
     res = subprocess.run(
-        [sys.executable, HOOK],
+        [sys.executable, "-I", HOOK],
         input=json.dumps(payload),
         text=True,
         capture_output=True,

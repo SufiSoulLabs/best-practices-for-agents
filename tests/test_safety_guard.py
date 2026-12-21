@@ -19,7 +19,7 @@ def run_guard(payload: dict | str, extra_env: dict | None = None) -> dict:
         env.update(extra_env)
     raw = payload if isinstance(payload, str) else json.dumps(payload)
     res = subprocess.run(
-        [sys.executable, HOOK],
+        [sys.executable, "-I", HOOK],
         input=raw,
         text=True,
         capture_output=True,

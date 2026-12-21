@@ -55,7 +55,7 @@ Unchecked fix-on-fix loops degrade working code because stale execution traces p
 2. **Strike 3 (within 180s):** The hook returns `deny` with a forced stop message, then resets that target's counter so you are never permanently locked out.
 3. **Recovery:** Inspect `git diff`, revert to the last known-good state if regressing, discard stale logs, and form a new root-cause hypothesis before trying again.
 
-See [tools/README.md](tools/README.md) for copy-paste `PreToolUse` setup for both Antigravity (`~/.gemini/config/hooks.json`) and Claude Code (`.claude/settings.json`), plus the optional Linux `dev-light` resource throttle.
+See [tools/README.md](tools/README.md) for copy-paste setup across Antigravity, Claude Code, Gemini CLI and Cursor for [tools/doom-loop-brake.py](tools/doom-loop-brake.py) and [tools/safety-guard.py](tools/safety-guard.py), plus the optional Linux `dev-light` resource throttle.
 
 ## Why back-and-forth matters
 
@@ -72,7 +72,7 @@ One user message can trigger several model calls, each replaying earlier instruc
 | Keep math, bounds, retries and spend caps in plain code. | Deterministic code enforces limits reliably while freeing the model to focus on judgement and generation. | Throwaway exploratory scripts with no external spend or state risk. |
 | Keep stable instructions short. Load specialist material on demand. | Rules repeated on every call consume space and dilute attention. Stable prefixes also help compatible caches. | Keep safety, privacy and required verification rules available throughout. |
 | Roll back after two failed fixes and enforce stops in code. | Patching forward on stale traces degrades working code, and prose reminders fade in long sessions. A deterministic hook stops loops reliably. | Continue past two attempts only after reverting to a known-good state and collecting new evidence. |
-| Run checks quietly and inspect real output artifacts. | Quiet flags (`-q`) keep passing noise out of context, self-teaching guardrail errors speed fixes, and inspecting real UI/media catches bugs green exits miss. | Keep verbose logs when diagnosing an intermittent or opaque failure. |
+| Run checks quietly, save bulky logs to files and inspect real outputs. | Quiet flags (`-q`) and file-backed logs keep passing noise out of context, self-teaching guardrail errors speed fixes, and inspecting real UI/media catches bugs green exits miss. | Keep verbose logs when diagnosing an intermittent or opaque failure. |
 | Match answer length to the decision. | Repeating the plan, history and result wastes reading time and context on follow-up turns. | Give the full derivation, evidence or tutorial when the user needs it. |
 | Protect agent boundaries and guardrails. | Avoid mixing secrets, untrusted web text and outbound actions; verify unfamiliar packages and cloned repo hooks; block `--no-verify` and guardrail tampering. | Relax only inside an isolated, zero-secret disposable sandbox. |
 | Delegate selectively and review without style nitpicks. | Every extra agent adds cost, and recursive supervisor loops often degrade results. Single-pass fresh-context reviews focused on spec correctness prevent churn. | Use independent review when the risk of a missed error justifies it. |
@@ -85,7 +85,7 @@ One user message can trigger several model calls, each replaying earlier instruc
 |---|---|
 | The assistant reports success | Check the current artifact against the original requirement. Re-verify after any edit, keep self-reports separate from observed outcomes, and note what was not checked. |
 | A test command exits successfully | Confirm the intended tests ran on the current state after the last edit. Count skipped, missing and failed cases. |
-| A retry succeeds | Preserve the first failure and include retry costs. Check for partial writes before repeating an action. |
+| A retry succeeds | Preserve the first failure, include retry costs and separate first-attempt reliability from eventual success. Check for partial writes before repeating an action. |
 | A source contains the quoted words | Verify that the passage supports the conclusion. Recheck saved facts after relevant changes. |
 | Average performance improves | Inspect individual losses and regressions. Keep characters, measured tokens and cost separate. Leave unknown values blank. |
 

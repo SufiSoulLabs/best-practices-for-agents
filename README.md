@@ -52,6 +52,10 @@ Unchecked fix-on-fix loops degrade working code because stale execution traces p
 
 See [tools/README.md](tools/README.md) for copy-paste `PreToolUse` setup for both Antigravity (`~/.gemini/config/hooks.json`) and Claude Code (`.claude/settings.json`), plus the optional Linux `dev-light` resource throttle.
 
+## Why back-and-forth matters
+
+One user message can trigger several model calls, each replaying earlier instructions, conversation history and tool outputs. A bulky log returned early can eat context on every later call, while keeping the prompt prefix stable helps compatible caches reuse work. Context length, cumulative tokens processed and real cost are different measurements—see [OpenAI's Codex agent loop notes](https://openai.com/index/unrolling-the-codex-agent-loop/).
+
 ## What to do and why
 
 | Practice | Why it helps | When to make an exception |
@@ -59,10 +63,12 @@ See [tools/README.md](tools/README.md) for copy-paste `PreToolUse` setup for bot
 | State the goal, constraints and acceptance test together. | The assistant can finish routine work without waiting for repeated instructions to continue. | Pause for missing authority or a choice that changes the outcome. |
 | Frame trade-offs neutrally and ask for objections first. | Models tend to agree with the user's preferred option; hiding your preference surfaces real flaws early. | When a requirement is already fixed and non-negotiable. |
 | Verify premises against actual files before editing. | Decisive errors strike early as silent false premises before any failure is visible. | Pure greenfield work with no existing code or config. |
+| Retrieve evidence in stages and batch predictable work. | Targeted lookups avoid loading whole documents, and local code handles repetitive filtering/counting without a model call per step. | Expand around exceptions or inspect intermediate results when they govern safety. |
 | Keep math, bounds, retries and spend caps in plain code. | Deterministic code enforces limits reliably while freeing the model to focus on judgement and generation. | Throwaway exploratory scripts with no external spend or state risk. |
 | Keep stable instructions short. Load specialist material on demand. | Rules repeated on every call consume space and dilute attention. Stable prefixes also help compatible caches. | Keep safety, privacy and required verification rules available throughout. |
 | Roll back after two failed fixes and enforce stops in code. | Patching forward on stale traces degrades working code, and prose reminders fade in long sessions. A deterministic hook stops loops reliably. | Continue past two attempts only after reverting to a known-good state and collecting new evidence. |
 | Run checks quietly and inspect real output artifacts. | Quiet flags (`-q`) keep passing noise out of context, self-teaching guardrail errors speed fixes, and inspecting real UI/media catches bugs green exits miss. | Keep verbose logs when diagnosing an intermittent or opaque failure. |
+| Match answer length to the decision. | Repeating the plan, history and result wastes reading time and context on follow-up turns. | Give the full derivation, evidence or tutorial when the user needs it. |
 | Protect agent boundaries and guardrails. | Avoid mixing secrets, untrusted web text and outbound actions; verify unfamiliar packages and cloned repo hooks; block `--no-verify` and guardrail tampering. | Relax only inside an isolated, zero-secret disposable sandbox. |
 | Delegate selectively and review without style nitpicks. | Every extra agent adds cost, and recursive supervisor loops often degrade results. Single-pass fresh-context reviews focused on spec correctness prevent churn. | Use independent review when the risk of a missed error justifies it. |
 | Fix a repeated mistake once and delete dead replacements. | Each rule stays enforced by a check, obsolete rules get pruned as models improve, and one-in-one-out cleanup prevents legacy graveyards. | One-off judgement calls stay with a person. |

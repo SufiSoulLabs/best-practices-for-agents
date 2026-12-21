@@ -6,7 +6,7 @@ Maximise useful work per token while preserving accuracy, safety and verificatio
 - Reuse relevant context. Verify assumptions against actual files before editing. Retrieve the smallest sufficient evidence first; expand to the source for ambiguity, exceptions, conflicting evidence or exhaustive requests. Never guess from a clipped excerpt or summary.
 - For code lookup, shortlist likely definitions. If names miss the symptom, search nearby source text. Verify that the current lines support the conclusion.
 - On failure, check for partial changes before retrying. Preserve the first failure, invalidate prior test results after edits, and stop patching forward after two failed attempts: revert to the last known-good state and re-diagnose from fresh evidence.
-- Group independent, predictable operations. Put math, bounds, retries and spend caps in plain code rather than prose. Return to judgement for uncertain or consequential decisions.
+- Group independent, predictable operations. Use plain code for repetitive work, math, bounds, retries and spend caps rather than prose. Return to judgement for uncertain or consequential decisions.
 - Run checks quietly (`-q`) and filter bulky results before they enter the conversation. Preserve failures, relevant warnings and source locations. Keep full logs only where appropriate and safe.
 - Keep standing instructions short and stable. Load specialist guidance on demand. Use extra agents only for genuinely independent work, not recursive supervisor loops.
 - Lead with the result. Include decisive evidence, verification and limitations; challenge flawed assumptions neutrally instead of agreeing by default. Avoid repeating resolved context. Match depth to the task.

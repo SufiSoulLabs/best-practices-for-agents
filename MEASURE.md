@@ -13,7 +13,7 @@ A smaller tool response is useful evidence about that response. It cannot establ
 
 ## Compare complete workflows
 
-Use the [paired evaluation procedure](EVALUATION.md) for real tasks. The retrieval benchmark tests exact note selection only. Neither tool measures subscription usage automatically. Keep instruction overhead, setup and retries in the comparison.
+Keep instruction overhead, setup, failed attempts and retries in the comparison. Neither local notes nor text-length counters measure provider subscription usage automatically.
 
 ## Scorecard
 

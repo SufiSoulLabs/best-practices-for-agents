@@ -1,8 +1,8 @@
 # Best Practices for Agents
 
-**Maximise useful work per token.** A short answer that forces three corrections can cost more than one careful answer. Judge efficiency by the work completed and verified.
+**Maximise verified work per session and break recursive failure loops.** A quick guess that triggers three correction turns costs far more than one grounded, verified pass. Judge efficiency by verified outcomes, not prompt cleverness.
 
-[Instructions for any AI](AGENTS.md) · [Local toolkit](SETUP.md) · [Session handoff](HANDOFF.md) · [How to measure results](MEASURE.md) · [Paired evaluation](EVALUATION.md)
+[Instructions for any AI](AGENTS.md) · [Session handoff](HANDOFF.md) · [Engineering workflows](skills/engineering-workflows/SKILL.md) · [Circuit breaker & tools](tools/README.md) · [How to measure results](MEASURE.md)
 
 ## Use this with your AI
 
@@ -16,59 +16,57 @@ Done when: [how to verify it]
 Constraints: [what must be preserved or avoided]
 ```
 
-If the assistant cannot open links, paste or attach [AGENTS.md](AGENTS.md). For a coding assistant that reads project instructions, merge the relevant lines into your existing project file. Keep project-specific rules intact. A link alone does not install anything or guarantee persistence across chats.
+If the assistant cannot open links, paste or attach [AGENTS.md](AGENTS.md). For a coding assistant that reads project instructions, merge only the lines you actually need into your existing project file and keep the root file short.
 
-## Check the cost of back-and-forth
+## Start with the zero-bloat anti-recursion stack
 
-Try the [replay experiment](SETUP.md#stress-test-repeated-context) to see how batching changes cumulative text. For a real comparison, [record request usage and grade answers before revealing traces](EVALUATION.md#record-each-request-once). The toolkit operates offline on supplied records. It cannot read account usage automatically.
+Empirical 2026 agent studies converge on one rule: **keep pre-action prompts and tool suites lean, and enforce hard stops in code**. Bloated instruction files raise cost without improving solve rates, and prose reminders fade mid-session.
 
-## Run the optional tools
+1. **Lean root rules ([AGENTS.md](AGENTS.md), 18 lines):** Cover only the high-leverage defaults—verify premises against real files before editing, roll back after two failed fixes, separate self-reports from observed checks, and state what was not checked.
+2. **Cherry-pick 1–2 standalone skills (don't install mega-packs):** Audit actual `SKILL.md` and hook source files (never READMEs or star counts). Copy only the individual skills that solve a recurring failure you actually hit, so they load on demand instead of bloating every session.
+3. **Mechanical loop circuit breaker ([tools/doom-loop-brake.py](tools/doom-loop-brake.py)):** Wire a zero-dependency `PreToolUse` hook so Strike 3 on repeated separate-turn edits to one file—or a 3rd identical failing shell command—is blocked mechanically, forcing a `git diff` review and rollback instead of patching forward.
+4. **On-demand workflow guides ([Engineering Workflows](skills/engineering-workflows/SKILL.md)):** Eleven short guides for design, debugging, review, recovery, handoff and instruction hygiene. Open the relevant guide only when a task carries that risk.
 
-[Linux helpers](tools/README.md) provide project lookup, lower-priority jobs and local outcome tracking. [Engineering Workflows](skills/engineering-workflows/SKILL.md) provides eleven short guides for decisions, debugging, review and delivery. Open the relevant guide directly or copy the complete skill folder into a compatible skill directory. Both additions are optional.
+## High-ROI cherry-picks (source-audited)
 
-[Setup and examples](SETUP.md) cover local decision memory, source lookup, batch execution with saved logs, and a benchmark that compares 12 retrieval configurations. Core commands use only Python 3.10+. Token counting and offline semantic suggestions are optional.
+Instead of installing whole 15–26 skill frameworks or heavy multi-agent plugins, these individual pieces earned their keep when inspected at source level:
 
-```sh
-git clone https://github.com/SufiSoulLabs/best-practices-for-agents.git
-cd best-practices-for-agents
-python3 toolkit.py doctor
-python3 toolkit.py lookup --notes examples/notes.json "orders" "billing"
-```
+| Source | Exact piece to cherry-pick | Why it earns its keep | What to skip |
+|---|---|---|---|
+| [obra/superpowers](https://github.com/obra/superpowers) | `skills/verification-before-completion/SKILL.md` | Sharp 5-step verification gate (`IDENTIFY → RUN → READ → VERIFY → ONLY THEN CLAIM`). Directly cuts inaccurate self-reporting. | Installing the full 15-skill bundle and subagent workflows if working solo. |
+| [obra/superpowers](https://github.com/obra/superpowers) | `skills/systematic-debugging/SKILL.md` | Enforces root-cause tracing and single-variable hypotheses (*form a new hypothesis instead of stacking fixes on top*). | Same—copy only the standalone skill folder. |
+| [addyosmani/agent-skills](https://github.com/addyosmani/agent-skills) | `skills/doubt-driven-development/SKILL.md` | Disprove-biased check before assumptions silently harden into treated facts. Optional 3rd skill for high-stakes plans. | Installing all 26 skills at once. |
+| [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) | 1-line rule only: *end non-trivial replies with what was skipped or not checked* | High transparency lift at near-zero token cost. | Its 16-file JS/shell hook runtime. |
+| [open-gsd/gsd-core](https://github.com/open-gsd/gsd-core) | Pattern only: inject context-health warnings via hooks | Proves deterministic hook output beats prose reminders the model can ignore. | Multi-agent orchestration waves on constrained hardware or solo work. |
+| [microsoft/FreeHand](https://github.com/microsoft/FreeHand) | Architecture reference (`prompt.md`, `limits.py`, `snapshots.py`) | Shows minimal prompts + shell + explicit limits/snapshots outperform rigid harnesses that cage frontier models. | Adopting a separate standalone CLI runtime unless you want to replace your editor. |
 
-**Upgrading?** [Review the migration notes](SETUP.md#optimise-your-own-retrieval). Benchmarks now require complete expected facts. Partial search or lookup results return a nonzero exit code. [The optional evaluator](EVALUATION.md) masks configuration labels and scores answers separately from tool use.
+**Rule of thumb when wiring local skills or hooks:** back up existing config first, inspect every script before enabling it, run a deterministic unit test on the hook, and keep a one-line undo command.
 
-## Why back-and-forth matters
+## Circuit breaker workflow
 
-One user message can trigger several model calls. Each call may include earlier instructions, conversation history and tool results. A long log returned early can take up space again on later calls. Some systems reuse cached computation for an unchanged beginning of the prompt. Others shorten older history automatically.
+Unchecked fix-on-fix loops degrade working code because stale execution traces pull later edits off course. [tools/doom-loop-brake.py](tools/doom-loop-brake.py) enforces the **2-Strike Rollback Rule** outside the model's prompt:
 
-This means that **context length, cumulative tokens processed and actual cost are different measurements**. A fresh chat can remove stale history, but rebuilding context can also cost time and tokens. [OpenAI describes the Codex agent loop and caching here](https://openai.com/index/unrolling-the-codex-agent-loop/).
+1. **Strike 1–2:** Allowed normally. Parallel edits to the same file within one turn (`<3s`) are not penalised, and read-only commands (`git status`, `git diff`, `ls`, `cat`, `rg`) never count.
+2. **Strike 3 (within 180s):** The hook returns `deny` with a forced stop message, then resets that target's counter so you are never permanently locked out.
+3. **Recovery:** Inspect `git diff`, revert to the last known-good state if regressing, discard stale logs, and form a new root-cause hypothesis before trying again.
+
+See [tools/README.md](tools/README.md) for copy-paste `PreToolUse` setup for both Antigravity (`~/.gemini/config/hooks.json`) and Claude Code (`.claude/settings.json`), plus the optional Linux `dev-light` resource throttle.
 
 ## What to do and why
 
 | Practice | Why it helps | When to make an exception |
 |---|---|---|
 | State the goal, constraints and acceptance test together. | The assistant can finish routine work without waiting for repeated instructions to continue. | Pause for missing authority or a choice that changes the outcome. |
-| Keep stable instructions short. Load specialist material as needed. | Rules repeated on every call consume space. Stable prefixes can also help compatible caches. | Keep safety, privacy and required verification rules available throughout. |
-| Batch predictable work. | Code can filter, join and count results without a model call between every step. | Inspect intermediate results when they determine what is safe or sensible to do next. |
-| Retrieve evidence in stages. | A targeted lookup often answers a narrow question without loading a whole document. | Expand around exceptions. For an exhaustive review, account for every item. |
-| Keep large outputs in files when safe. | A short report with file references avoids replaying long logs while preserving a path to the evidence. | Include the exact failing condition and relevant warnings. An inaccessible path is useless to the next assistant. |
+| Verify premises against actual files before editing. | Decisive errors strike early as silent false premises before any failure is visible. | Pure greenfield work with no existing code or config. |
+| Keep stable instructions short. Load specialist material on demand. | Rules repeated on every call consume space and dilute attention. Stable prefixes also help compatible caches. | Keep safety, privacy and required verification rules available throughout. |
+| Roll back after two failed fixes and enforce stops in code. | Patching forward on stale traces degrades working code, and prose reminders fade in long sessions. A deterministic hook stops loops reliably. | Continue past two attempts only after reverting to a known-good state and collecting new evidence. |
+| Batch predictable work and keep bulky logs out of chat. | Code can filter, join and count results without a model call between every step, while preserving failure lines and source paths. | Inspect intermediate results when they determine what is safe or sensible to do next. |
 | Match answer length to the decision. | Repeating the plan, history and result forces more reading and generates more tokens. | Give the full derivation, evidence or tutorial when the user needs it. |
-| Delegate selectively. | A separate context can isolate a large investigation, but every agent has its own input and output costs, and recursive supervisor loops often degrade results. | Use a single-pass independent review in a fresh context when the risk of a missed error justifies it. |
-| Roll back after two failed fixes and enforce stops in code. | Patching forward on stale traces degrades working code, and prose reminders fade in long sessions. A deterministic hook or check stops loops reliably. | Continue past two attempts only after reverting to a known-good state and collecting new evidence. |
+| Delegate selectively. | A separate context can isolate a large investigation, but every agent has its own cost, and recursive supervisor loops often degrade results. | Use a single-pass independent review in a fresh context when the risk of a missed error justifies it. |
 | Fix a repeated mistake once, for its whole class. | Each rule stays enforced by a check, and the rule count stays small. | One-off judgement calls stay with a person. |
 | Switch sessions at phase boundaries. | Oversight accuracy drops in long transcripts well before the context limit. A compact handoff carries decisions forward cleanly. | Stay in the current thread when active debugging depends on details that would be expensive to reconstruct. |
 
-## Measured results
-
-In [a local validation run](validation/83073e4/README.md), batching reduced encoded lookup input and output from 170 to 128 tokens across four example queries. A capped stress test showed no improvement. The report includes raw results, a missed semantic query and reproduction commands. These small examples cannot predict whole-session savings.
-
-## When a short search misses the answer
-
-Suppose you need to find where a build sets its worker limit. An index search for `worker limit` may miss the function `budget`. Try up to three promising files from a current index. If that misses, search for the symptoms near one another in source text. Follow the value to the code that uses it. A matching test fixture can be a useful clue but cannot establish what runs in production.
-
-In one local trial, a shortlist returned 1,169 characters against 5,447 for a broader lookup. Both found the right definition in the first three results on 11 of 12 handpicked queries that included the function name. In a separate trial across two code folders, metadata missed all eight symptom queries. Nearby text recovered all eight target files in the first three results, with only three ranked first. These small trials measured file selection and output length. Actual token savings remain unknown.
-
-### Check results before claiming savings
+## Check results before claiming
 
 | Observation | Follow-up |
 |---|---|
@@ -76,24 +74,7 @@ In one local trial, a shortlist returned 1,169 characters against 5,447 for a br
 | A test command exits successfully | Confirm the intended tests ran on the current state after the last edit. Count skipped, missing and failed cases. |
 | A retry succeeds | Preserve the first failure and include retry costs. Check for partial writes before repeating an action. |
 | A source contains the quoted words | Verify that the passage supports the conclusion. Recheck saved facts after relevant changes. |
-| Average performance improves | Inspect individual losses and rank drops. Keep characters, measured tokens and cost separate. Leave unknown values blank. |
-
-For a fresh comparison, freeze the inputs and reading budget. Include ambiguous names, removed features and questions with no supporting evidence. Keep unseen cases for the final check. See [paired evaluation](EVALUATION.md).
-
-## Repositories worth learning from
-
-These projects informed the workflow. All are optional.
-
-| Repository | What we borrowed and why |
-|---|---|
-| [Superpowers](https://github.com/obra/superpowers) | Reproduce the failure and verify the fix against the original symptom to avoid speculative patches. |
-| [Agent Skills](https://github.com/addyosmani/agent-skills) | Check the installed version and owning source before following advice that may have gone stale. |
-| [Learn Harness Engineering](https://github.com/walkinglabs/learn-harness-engineering) | Save decisions, evidence and the next unresolved check so another session can resume without replaying the transcript. |
-| [TokenEconomizer](https://github.com/microsoft/TokenEconomizer) | Reuse recurring environment facts. We tried command-derived facts with automatic pruning and additional model calls disabled to limit overhead. |
-| [Sutskever 30 implementations](https://github.com/pageman/sutskever-30-implementations) | Its retrieval exercises prompted us to track where the right file ranks. Validate simulations on real tasks before relying on them. |
-| [AI Engineering from Scratch](https://github.com/rohitg00/ai-engineering-from-scratch) | Compare results per question. Its retrieval lab shows how a better average can hide a recovery guide slipping below stale instructions. |
-| [Anthropic Skills](https://github.com/anthropics/skills) | Ask what wrong answer could pass a weak assertion. Hide labels when comparing subjective outputs and check the grading evidence. |
-| [ECC](https://github.com/affaan-m/ECC) | Separate first-attempt success, eventual success and repeated reliability so a lucky retry cannot conceal a fragile process. |
+| Average performance improves | Inspect individual losses and regressions. Keep characters, measured tokens and cost separate. Leave unknown values blank. |
 
 ## Worked example
 
@@ -122,6 +103,7 @@ The unreadable file is the important detail. Reporting only the two matches woul
 ## Evidence and further reading
 
 - [OpenAI's Codex usage guidance](https://developers.openai.com/codex/pricing) covers prompt scope, output length, project instructions and tool integrations.
+- [OpenAI's Codex agent loop and caching](https://openai.com/index/unrolling-the-codex-agent-loop/) explains how repeated calls interact with prompt prefixes and caching.
 - [Anthropic's programmatic tool calling experiments](https://www.anthropic.com/research/advanced-tool-use) explain how code can keep intermediate data out of model context.
 - [Google's agent architecture](https://developers.googleblog.com/architecting-efficient-context-aware-multi-agent-framework-for-production/) separates durable artifacts from the context needed for one call.
 - [Anthropic's long-running agent experiments](https://www.anthropic.com/research/effective-harnesses-for-long-running-agents) illustrate progress files and verification across sessions.

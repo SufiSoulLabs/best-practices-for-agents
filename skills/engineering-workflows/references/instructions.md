@@ -6,6 +6,8 @@ Give each kind of information one home. Keep the project instruction file short:
 
 **Record how each rule is enforced.** For every rule note why it exists and what catches a breach: a pre-tool hook, a test, a linter, an independent reviewer or the owner. A rule that lives only in a prompt gets skipped under iterative pressure. Rules that only a person can catch are the next to turn into deterministic checks or hooks.
 
+**Cherry-pick skills instead of installing mega-packs.** Before adopting any third-party skill pack or plugin, read its actual `SKILL.md` and hook source files—never trust READMEs or star counts. Copy only the 1–2 standalone skills that fix a proven recurring failure, leave overlapping or multi-agent bundles out, back up local config before wiring changes, and keep an explicit undo command.
+
 **Pair counts with a meaning check.** Length limits and keyword checks are easy to satisfy with nonsense. Add a check that the output does its job, judged by a fresh reader with only the output in hand.
 
 **Calibrate a judge before adopting it.** Run it blind on past work the owner liked and work they did not. Keep it only if it ranks them as the owner does. When it fails good work, loosen only that criterion and run it blind again.

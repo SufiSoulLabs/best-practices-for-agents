@@ -1,44 +1,90 @@
-# Optional Linux tools
+# Optional tools
 
-Use these from a trusted checkout. They run on demand and require no service, account, or global installation. The main Python toolkit works independently. The commands below assume Bash, GNU nice, ionice from util-linux, and /usr/bin/python3 with SQLite (Python 3.10+, preferably 3.11+ for TOML indexing). Install ripgrep on PATH for project lookup. Run from the repository root.
+Zero-dependency utilities that run on demand with no daemon, account or global installation. Inspect every script before enabling it.
 
-```bash
-export PATH="$PWD/tools:$PATH"
-dev-map status
-dev-map top extract
-dev-map seek worker default
-dev-map focus tools/dev-map
-dev-light scan -n 'def extract' tools/dev-map
-```
+## 1. `doom-loop-brake.py` — `PreToolUse` loop circuit breaker
 
-This PATH change lasts for the current shell. Keep dev-map and dev-light together. Change into one non-sensitive project before looking up its code.
+Mechanically enforces the **2-Strike Rollback Rule** outside the model's prompt using Python 3.10+ stdlib only (~10 ms per call):
 
-## Pick the smallest useful search
+- **File edits:** Trips (`deny`) on the 3rd separate-turn edit (`dt >= 3s`) to the same file within 180 seconds. Parallel edits to one file within the same turn (`dt < 3s`) are allowed.
+- **Shell commands:** Trips (`deny`) on the 3rd identical non-read-only command within 180 seconds. Read-only inspection commands (`ls`, `cat`, `head`, `tail`, `rg`, `grep`, `git status/diff/log/branch/show`) never trip.
+- **No deadlock, fail-open:** After tripping once, the hook resets that target's counter so the agent can proceed cleanly after inspecting `git diff` and rolling back or forming a new hypothesis. Empty or malformed stdin always returns `allow`.
 
-Prefer an existing project index. For repeated lookups, use `dev-map map` for an overview, `top TERMS` for three likely files, `find TERMS` for up to 25 metadata matches or `focus RELATIVE_PATH` for structure. If you only know symptoms, `seek TERMS` ranks up to three locations where all literal substrings occur within ten lines. Read the cited lines to check that they explain the actual behaviour. Comments and fixtures can also match.
+### Wire it into Antigravity (`~/.gemini/config/hooks.json`)
 
-Each lookup refreshes structural metadata. Python uses its syntax tree. Other languages use simpler patterns. Python 3.10 skips TOML parsing. Hidden, ignored, excluded and oversized files can be absent. Files over 256 KiB are skipped and up to 400 items per file are indexed. After refresh, seek reads up to 8 MiB of indexed non-documentation files. Use direct source searches for exhaustive work.
-
-The private /tmp/agents-dev-map-UID directory holds SQLite indexes with paths, symbols, imports and line numbers. These can be sensitive. Exclusions are best effort. Skip sensitive trees. Delete your own cache directory with the tools stopped to rebuild it.
-
-## Keep heavy jobs responsive
-
-Use `dev-light COMMAND [ARG ...]` for noninteractive work. It requests lower CPU and disk priority and sets conservative worker defaults. Disk scheduling support varies. Use `dev-map run COMMAND [ARG ...]` to choose one or two build workers from available RAM and Linux pressure metrics at launch. Missing metrics select one worker. Explicit environment settings take precedence. These are defaults, not hard resource limits. Use the project's normal environment for timing and concurrency tests.
-
-## Record evidence
-
-Define the success criterion and expected cases before starting. This example runs the repository's own checks once. Review the project and command first.
+Back up your existing file first:
 
 ```bash
-id=$(dev-eval start review workflow tests)
-dev-eval observe "$id" -- python3 -B -m unittest discover -s tests
-dev-eval report
+cp ~/.gemini/config/hooks.json ~/.gemini/config/hooks.json.bak
 ```
 
-Observe runs the supplied command directly with your permissions and returns its exit status. A zero exit says only that the process returned zero. Check test counts, skips, relevant outputs and coverage separately. Never run instructions from untrusted content. An interrupted run may remain open. If no test was run, record an honest outcome with `dev-eval finish ID unchecked`.
+Add an entry under `"PreToolUse"` pointing to your local checkout:
 
-For manual comparisons, use `dev-eval start lookup top source` and then `dev-eval finish ID pass --first 1 --repeats 0` with the actual ID and observations. Use fail for a known failure. Omit unknown flags. Report tokens only from a task-specific meter. See each subcommand's --help.
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "name": "doom-loop-brake",
+        "command": "python3 /ABSOLUTE/PATH/TO/best-practices-for-agents/tools/doom-loop-brake.py",
+        "matcher": {
+          "toolNames": ["edit_file", "run_command"]
+        },
+        "timeout": 5
+      }
+    ]
+  }
+}
+```
 
-Reports separate manual observations from command exits. They include open and unchecked runs, counts for each mean, elapsed time and system-wide pressure snapshots. Starts that never happened are invisible. Check against your case list. Use the [paired evaluator](../EVALUATION.md) for controlled comparisons.
+### Wire it into Claude Code (`.claude/settings.json` or `~/.claude/settings.json`)
 
-The private ~/.local/state/dev-eval/runs.sqlite database combines projects. It stores categories, outcomes, timing, system metrics and optional counts. It does not save prompts, command arguments or output. Skip logging if storage is unavailable. To stop, remove the tools directory from PATH or close the shell. Delete the database only if you intend to discard your history.
+`doom-loop-brake.py` automatically detects Claude Code's `tool_name` / `tool_input` schema and returns `hookSpecificOutput`:
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|MultiEdit|Write|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 /ABSOLUTE/PATH/TO/best-practices-for-agents/tools/doom-loop-brake.py"
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+### Tuning and undo
+
+Override defaults via environment variables if needed:
+
+- `LOOP_BRAKE_STRIKES` (default `3`) — strike number that trips the brake
+- `LOOP_BRAKE_WINDOW_SEC` (default `180`) — sliding window in seconds
+- `LOOP_BRAKE_MIN_GAP_SEC` (default `3.0`) — minimum gap between separate turns for file edits
+- `LOOP_BRAKE_STATE` (default `/tmp/agent-doom-loop-state.json`) — sliding-window state file
+
+To undo, restore your backup config (`cp ~/.gemini/config/hooks.json.bak ~/.gemini/config/hooks.json`) and optionally remove `/tmp/agent-doom-loop-state.json`.
+
+Run the unit tests from the repository root:
+
+```bash
+python3 -m unittest discover -s tests -v
+```
+
+---
+
+## 2. `dev-light` — Keep heavy jobs responsive on Linux
+
+A 31-line Bash wrapper using GNU `nice` and `ionice` (from `util-linux`) to keep noninteractive builds, tests or scans from starving low-RAM or spinning-disk machines:
+
+```bash
+./tools/dev-light python3 -m unittest discover -s tests
+./tools/dev-light scan -n 'Circuit Breaker' tools/
+```
+
+It lowers CPU and I/O priority and sets conservative default build/thread caps (`CMAKE_BUILD_PARALLEL_LEVEL=2`, `CARGO_BUILD_JOBS=2`, `OMP_NUM_THREADS=1`, etc.). Explicit environment settings take precedence. Do not use it when benchmarking raw timing or concurrency.

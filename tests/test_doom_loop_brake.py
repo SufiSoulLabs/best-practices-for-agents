@@ -1,0 +1,108 @@
+"""Unit tests for tools/doom-loop-brake.py (Antigravity and Claude Code schemas)."""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+HOOK = str(ROOT / "tools" / "doom-loop-brake.py")
+
+
+def run_hook(state_path: str, now: float, payload: dict) -> dict:
+    env = os.environ.copy()
+    env["LOOP_BRAKE_STATE"] = state_path
+    env["LOOP_BRAKE_NOW"] = str(now)
+    res = subprocess.run(
+        [sys.executable, HOOK],
+        input=json.dumps(payload),
+        text=True,
+        capture_output=True,
+        env=env,
+        check=True,
+        timeout=10,
+    )
+    return json.loads(res.stdout)
+
+
+class DoomLoopBrakeTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.state = os.path.join(self.tmp.name, "state.json")
+
+    def agy(self, now: float, name: str, args: dict) -> dict:
+        return run_hook(self.state, now, {"toolCall": {"name": name, "args": args}, "cwd": "/tmp"})
+
+    def claude(self, now: float, name: str, tool_input: dict) -> dict:
+        return run_hook(self.state, now, {"tool_name": name, "tool_input": tool_input})
+
+    def test_parallel_same_turn_edits_allowed(self):
+        for t in (100.0, 100.5, 101.0):
+            self.assertEqual(self.agy(t, "edit_file", {"Path": "/tmp/a.py"})["decision"], "allow")
+
+    def test_separate_turn_edits_trip_on_strike_three_then_reset(self):
+        self.assertEqual(self.agy(100.0, "edit_file", {"Path": "/tmp/a.py"})["decision"], "allow")
+        self.assertEqual(self.agy(110.0, "edit_file", {"Path": "/tmp/a.py"})["decision"], "allow")
+        r3 = self.agy(120.0, "edit_file", {"Path": "/tmp/a.py"})
+        self.assertEqual(r3["decision"], "deny")
+        self.assertIn("Circuit Breaker", r3["reason"])
+        # Counter resets after denial so the agent is not permanently deadlocked
+        self.assertEqual(self.agy(130.0, "edit_file", {"Path": "/tmp/a.py"})["decision"], "allow")
+
+    def test_claude_code_schema_edit_and_bash(self):
+        self.assertEqual(
+            self.claude(100.0, "Edit", {"file_path": "/tmp/c.py"})["hookSpecificOutput"]["permissionDecision"],
+            "allow",
+        )
+        self.assertEqual(
+            self.claude(110.0, "Edit", {"file_path": "/tmp/c.py"})["hookSpecificOutput"]["permissionDecision"],
+            "allow",
+        )
+        r3 = self.claude(120.0, "Edit", {"file_path": "/tmp/c.py"})["hookSpecificOutput"]
+        self.assertEqual(r3["permissionDecision"], "deny")
+        self.assertIn("Circuit Breaker", r3["permissionDecisionReason"])
+
+        self.assertEqual(
+            self.claude(200.0, "Bash", {"command": "pytest tests/"})["hookSpecificOutput"]["permissionDecision"],
+            "allow",
+        )
+        self.assertEqual(
+            self.claude(205.0, "Bash", {"command": "pytest tests/"})["hookSpecificOutput"]["permissionDecision"],
+            "allow",
+        )
+        b3 = self.claude(210.0, "Bash", {"command": "pytest tests/"})["hookSpecificOutput"]
+        self.assertEqual(b3["permissionDecision"], "deny")
+
+    def test_identical_non_readonly_command_trips_on_third(self):
+        self.assertEqual(self.agy(200.0, "run_command", {"CommandLine": "pytest tests/"})["decision"], "allow")
+        self.assertEqual(self.agy(202.0, "run_command", {"CommandLine": "pytest tests/"})["decision"], "allow")
+        self.assertEqual(self.agy(210.0, "run_command", {"CommandLine": "pytest tests/"})["decision"], "deny")
+
+    def test_readonly_commands_never_trip(self):
+        for t in (300.0, 305.0, 310.0, 315.0):
+            self.assertEqual(self.agy(t, "run_command", {"CommandLine": "git status"})["decision"], "allow")
+            self.assertEqual(self.agy(t, "run_command", {"CommandLine": "git diff"})["decision"], "allow")
+
+    def test_window_expiry_resets_strikes(self):
+        self.assertEqual(self.agy(400.0, "edit_file", {"Path": "/tmp/b.py"})["decision"], "allow")
+        self.assertEqual(self.agy(410.0, "edit_file", {"Path": "/tmp/b.py"})["decision"], "allow")
+        self.assertEqual(self.agy(700.0, "edit_file", {"Path": "/tmp/b.py"})["decision"], "allow")
+
+    def test_malformed_or_empty_stdin_fails_open(self):
+        for bad in ("", "{not json", "[]"):
+            res = subprocess.run(
+                [sys.executable, HOOK],
+                input=bad,
+                text=True,
+                capture_output=True,
+                check=True,
+                timeout=10,
+            )
+            self.assertEqual(json.loads(res.stdout)["decision"], "allow")
+
+
+if __name__ == "__main__":
+    unittest.main()

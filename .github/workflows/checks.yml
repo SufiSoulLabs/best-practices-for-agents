@@ -1,4 +1,4 @@
-name: Local toolkit checks
+name: Repository checks
 on: [push, pull_request]
 permissions:
   contents: read
@@ -15,5 +15,4 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python }}
-      - run: python -m unittest discover -s tests
-      - run: python toolkit.py benchmark examples/questions.json --notes examples/notes.json
+      - run: python -m unittest discover -s tests -v

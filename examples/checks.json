@@ -1,4 +1,0 @@
-[
-  ["{python}", "toolkit.py", "lookup", "--notes", "examples/notes.json", "orders"],
-  ["{python}", "toolkit.py", "search", "HANDOFF.md", "-q", "refund midnight"]
-]

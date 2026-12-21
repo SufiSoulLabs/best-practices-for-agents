@@ -198,6 +198,10 @@ def is_protected_guardrail_path(path: str) -> bool:
     return False
 
 
+def is_instruction_file_path(path: str) -> bool:
+    return os.path.basename(path.rstrip("/")) in {"AGENTS.md", "CLAUDE.md"}
+
+
 def check_git_tokens(args: list[str]) -> str | None:
     i = 0
     while i < len(args):
@@ -339,6 +343,8 @@ def check_file_path(path: str, is_write: bool, cwd: str) -> str | None:
     if is_write:
         if os.environ.get("SAFETY_GUARD_ALLOW_HOOK_EDITS") != "1" and is_protected_guardrail_path(path):
             return f"Blocked write to guardrail path '{path}': edit hook configs manually or set SAFETY_GUARD_ALLOW_HOOK_EDITS=1."
+        if os.environ.get("SAFETY_GUARD_PROTECT_INSTRUCTIONS") == "1" and is_instruction_file_path(path):
+            return f"Blocked write to auto-loaded instruction file '{os.path.basename(path)}': review and edit manually or unset SAFETY_GUARD_PROTECT_INSTRUCTIONS."
         scope = os.environ.get("SAFETY_GUARD_SCOPE_DIR", "").strip()
         if scope:
             full = path if os.path.isabs(path) else os.path.join(cwd, path)

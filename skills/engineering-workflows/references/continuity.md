@@ -11,4 +11,4 @@ When another session will need context, update the existing handoff where approp
 - Last check, result, environment and what it proves
 - Known gaps, recovery route and next discriminating check
 
-Avoid storing raw transcripts, secrets or guesses as decisions. For lasting architecture changes, follow the project's decision record format. Explain alternatives and why the choice might need revisiting. Check that a reader can locate the evidence without replaying the whole session.
+Avoid storing raw transcripts, secrets or guesses as decisions inside handoff prompts, and persist new lessons or reusable skills only from verified fixes—never from unverified runs. For long-term lookup, keep raw logs searchable on disk outside the prompt instead of discarding them for lossy summaries. For lasting architecture changes, follow the project's decision record format. Explain alternatives and why the choice might need revisiting. Check that a reader can locate the evidence without replaying the whole session.

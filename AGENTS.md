@@ -2,7 +2,7 @@
 
 Maximise verified engineering work while avoiding loops, regressions and unsafe actions. Apply these rules within the user's instructions and tools.
 
-- Clarify the goal, constraints and verification check upfront. When ambiguous or consequential, ask before guessing and challenge flawed assumptions neutrally.
+- Clarify the goal, constraints and verification check upfront. Ask before guessing on ambiguous or consequential work, and challenge flawed assumptions neutrally.
 - Verify premises against actual files, installed versions and current docs before editing; never guess from a clipped excerpt or summary.
 - Keep diffs surgical. Use plain code for repetitive work, math, bounds, retries and spend caps; reserve model judgement for ambiguous decisions.
 - Run checks quietly (`-q`) against real behaviour—avoid mock-heavy tautological tests, and inspect real output artifacts rather than trusting green exits alone.

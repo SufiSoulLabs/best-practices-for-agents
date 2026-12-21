@@ -15,6 +15,7 @@ def run_guard(payload: dict | str, extra_env: dict | None = None) -> dict:
     env = os.environ.copy()
     env.pop("SAFETY_GUARD_SCOPE_DIR", None)
     env.pop("SAFETY_GUARD_ALLOW_HOOK_EDITS", None)
+    env.pop("SAFETY_GUARD_PROTECT_INSTRUCTIONS", None)
     if extra_env:
         env.update(extra_env)
     raw = payload if isinstance(payload, str) else json.dumps(payload)
@@ -150,6 +151,21 @@ class SafetyGuardTests(unittest.TestCase):
         c = run_guard({"hook_event_name": "beforeShellExecution", "command": "git push -f origin main"})
         self.assertEqual(c["permission"], "deny")
         self.assertIn("force-push", c["agentMessage"])
+
+    def test_opt_in_instruction_file_protection(self):
+        self.assertEqual(
+            run_guard({"toolCall": {"name": "edit_file", "args": {"Path": "/repo/AGENTS.md"}}})["decision"],
+            "allow",
+        )
+        env = {"SAFETY_GUARD_PROTECT_INSTRUCTIONS": "1"}
+        self.assertEqual(
+            run_guard({"toolCall": {"name": "edit_file", "args": {"Path": "/repo/AGENTS.md"}}}, env)["decision"],
+            "deny",
+        )
+        self.assertEqual(
+            run_guard({"toolCall": {"name": "write_file", "args": {"Path": "/repo/CLAUDE.md"}}}, env)["decision"],
+            "deny",
+        )
 
     def test_malformed_json_fails_closed(self):
         self.assertEqual(run_guard("{broken json")["decision"], "deny")

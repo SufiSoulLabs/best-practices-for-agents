@@ -20,6 +20,7 @@ Keep instruction overhead, setup, failed attempts and retries in the comparison.
 | Measurement | Current method | Candidate |
 |---|---|---|
 | Tasks attempted / verified | | |
+| Consistent passes (3 of 3 repeats) | | |
 | Required checks passed / total | | |
 | Missed exceptions or unsupported claims | | |
 | User follow-ups / model calls | | |
@@ -28,7 +29,7 @@ Keep instruction overhead, setup, failed attempts and retries in the comparison.
 | Total cost / verified tasks | | |
 | Time to verified result | | |
 
-Mark unavailable figures **unknown**. If cached tokens are included in total input, subtract them before pricing fresh input. Use the provider's actual units and rates. If no task passes, report failure instead of dividing by zero.
+Mark unavailable figures **unknown**. Do not assume `temperature=0` guarantees repeatable results—measure variance across repeat runs. If cached tokens are included in total input, subtract them before pricing fresh input. Use the provider's actual units and rates. If no task passes, report failure instead of dividing by zero.
 
 ## Example of an honest claim
 

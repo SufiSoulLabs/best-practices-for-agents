@@ -1,6 +1,6 @@
 # Keep standing instructions small and enforced
 
-Give each kind of information one home. Keep the project instruction file short: what the project is, where things live and the few non-obvious rules that always apply. Bloated static context files raise token cost without reliably improving task completion. Keep rules in one ledger, open work in the issue tracker and decisions in a dated log. The instruction file holds no to-do list.
+Give each kind of information one home. Keep the project instruction file short: what the project is, where things live and the few non-obvious rules that always apply. Write standing rules flat and direct—avoid `if/when` conditional clauses that agents routinely skip. Bloated static context files raise token cost without reliably improving task completion. Keep rules in one ledger, open work in the issue tracker and decisions in a dated log. The instruction file holds no to-do list.
 
 **Fix the class, not the incident.** State the general principle and use the incident as its example. Before adding a rule, extend one that already covers the class. Retire obsolete babysitting rules with a date and reason instead of silently deleting them when models or tools improve. Ask whether each change adds or removes. Tighten only after a real failure, not in advance.
 
@@ -10,7 +10,9 @@ Give each kind of information one home. Keep the project instruction file short:
 
 **Pair counts with a meaning check.** Length limits and keyword checks are easy to satisfy with nonsense. Add a check that the output does its job, judged by a fresh reader with only the output in hand.
 
-**Calibrate a judge before adopting it.** Run it blind on past work the owner liked and work they did not. Keep it only if it ranks them as the owner does. When it fails good work, loosen only that criterion and run it blind again.
+**Calibrate a judge before adopting it.** Run it blind on past work the owner liked and work they did not, using neutral third-person labels (`Option A` / `Option B`) instead of first-person framing. Keep it only if it ranks them as the owner does. When it fails good work, loosen only that criterion and run it blind again.
+
+**Keep MCP tool descriptions concise.** State each tool's core purpose, required inputs and limits cleanly—verbose rubric-style descriptions inflate agent steps and hurt reliability.
 
 **Brief other agents briefly.** Point them at the repository as the source of truth. Treat what a short prompt misses as a gap to fix in the repository, not a line to add to the prompt.
 

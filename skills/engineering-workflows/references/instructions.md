@@ -1,0 +1,19 @@
+# Keep standing instructions small and enforced
+
+Give each kind of information one home. Keep the project instruction file short: what the project is, where things live and the few rules that always apply. Keep rules in one ledger, open work in the issue tracker and decisions in a dated log. The instruction file holds no to-do list.
+
+**Fix the class, not the incident.** State the general principle and use the incident as its example. Before adding a rule, extend one that already covers the class. Retire a rule with a date and reason instead of deleting it. Ask whether each change adds or removes. Tighten only after a real failure, not in advance.
+
+**Record how each rule is enforced.** For every rule note why it exists and what catches a breach: a test, a script, an independent reviewer or the owner. A rule that lives only in a prompt gets skipped. Rules that only a person can catch are the next to turn into code.
+
+**Pair counts with a meaning check.** Length limits and keyword checks are easy to satisfy with nonsense. Add a check that the output does its job, judged by a fresh reader with only the output in hand.
+
+**Calibrate a judge before adopting it.** Run it blind on past work the owner liked and work they did not. Keep it only if it ranks them as the owner does. When it fails good work, loosen only that criterion and run it blind again.
+
+**Brief other agents briefly.** Point them at the repository as the source of truth. Treat what a short prompt misses as a gap to fix in the repository, not a line to add to the prompt.
+
+**Check another agent's changes to shared code.** Before merging, regenerate known-good outputs and compare them with the previous version. A local workaround, such as raising a default to make one case pass, must not become a permanent default without review.
+
+**Smoke-test a new machine before real work.** Run the project's environment check and one end-to-end job. If a rebuilt tracked file differs from the committed one, restore it and find the cause before committing anything.
+
+Example. A video pipeline's script check counted words and lines. An agent cut sentences to fit and every count passed, but the narration made no sense aloud. A fresh reader who heard only the lines and had to answer five questions by quoting them caught it. Calibrated blind on five past scripts, it passed the one the owner liked and failed the four they had called dense. That check replaced five separate script rules.

@@ -19,5 +19,6 @@ Start with the requested outcome and the most costly plausible failure. Follow l
 | Git isolation, checkpoint, CI, release, recovery or rollback | [Delivery](references/delivery.md) |
 | Resuming a project, compact context, multi-session state or documentation | [Continuity](references/continuity.md) |
 | Agent workflow, independent evaluation, skill design or retry loops | [Evaluation](references/evaluation.md) |
+| Project instructions and rules, enforcing them, other agents' changes | [Instructions](references/instructions.md) |
 
 Use the smallest check that could disprove the claim, then cover affected paths and required checks. Inspect actual results. Keep planned, simulated, locally verified and deployed outcomes separate. No guide grants permission for external actions.

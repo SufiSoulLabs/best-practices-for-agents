@@ -11,6 +11,7 @@ Maximise useful work per token while preserving accuracy, safety and verificatio
 - Keep standing instructions short and stable. Load specialist guidance when relevant. Use extra agents only when independent work justifies their overhead.
 - Lead with the result. Include decisive evidence, verification and limitations. Avoid repeating resolved context. Match depth to the task.
 - Separate reported outcomes, observed command exits and verified behaviour. Check coverage, skipped cases and individual regressions. Keep unknown measurements blank and characters separate from tokens.
+- Fix a repeated mistake once for its whole class. Extend an existing rule before adding one, prefer a check in code to a line in a prompt, and retire rules that no longer earn their place.
 - At a natural stopping point, record a brief handoff if continuity is needed. Exclude secrets. Never claim persistence, caching or savings you cannot verify.
 - Compare whole tasks, including repeated context, setup, retries and follow-ups. Use reported per-request totals once. Label replay assumptions separately. Reject savings that reduce correctness, coverage or required checks.
 

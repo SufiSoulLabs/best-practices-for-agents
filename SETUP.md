@@ -3,7 +3,7 @@
 The [AI instructions](AGENTS.md) work on their own. These tools are for assistants or people with local file and terminal access. They cannot change a provider's context window, caching, model weights or account limits.
 
 
-[Linux helpers](tools/README.md) provide project lookup, lower-priority jobs and local outcome tracking. [Engineering Workflows](skills/engineering-workflows/SKILL.md) provides ten short guides for decisions, debugging, review and delivery. Open the relevant guide directly or copy the complete skill folder into a compatible skill directory. Both additions are optional.
+[Linux helpers](tools/README.md) provide project lookup, lower-priority jobs and local outcome tracking. [Engineering Workflows](skills/engineering-workflows/SKILL.md) provides eleven short guides for decisions, debugging, review and delivery. Open the relevant guide directly or copy the complete skill folder into a compatible skill directory. Both additions are optional.
 
 ## First run
 

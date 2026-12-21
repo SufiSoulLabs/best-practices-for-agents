@@ -24,7 +24,7 @@ Try the [replay experiment](SETUP.md#stress-test-repeated-context) to see how ba
 
 ## Run the optional tools
 
-[Linux helpers](tools/README.md) provide project lookup, lower-priority jobs and local outcome tracking. [Engineering Workflows](skills/engineering-workflows/SKILL.md) provides ten short guides for decisions, debugging, review and delivery. Open the relevant guide directly or copy the complete skill folder into a compatible skill directory. Both additions are optional.
+[Linux helpers](tools/README.md) provide project lookup, lower-priority jobs and local outcome tracking. [Engineering Workflows](skills/engineering-workflows/SKILL.md) provides eleven short guides for decisions, debugging, review and delivery. Open the relevant guide directly or copy the complete skill folder into a compatible skill directory. Both additions are optional.
 
 [Setup and examples](SETUP.md) cover local decision memory, source lookup, batch execution with saved logs, and a benchmark that compares 12 retrieval configurations. Core commands use only Python 3.10+. Token counting and offline semantic suggestions are optional.
 
@@ -54,6 +54,7 @@ This means that **context length, cumulative tokens processed and actual cost ar
 | Keep large outputs in files when safe. | A short report with file references avoids replaying long logs while preserving a path to the evidence. | Include the exact failing condition and relevant warnings. An inaccessible path is useless to the next assistant. |
 | Match answer length to the decision. | Repeating the plan, history and result forces more reading and generates more tokens. | Give the full derivation, evidence or tutorial when the user needs it. |
 | Delegate selectively. | A separate context can isolate a large investigation, but every agent has its own input and output costs. | Use independent review when the risk of a missed error justifies it. |
+| Fix a repeated mistake once, for its whole class. | Each rule stays enforced by a check, and the rule count stays small. | One-off judgement calls stay with a person. |
 | Switch sessions at meaningful boundaries. | A compact handoff can carry decisions forward without unrelated history. | Stay in the current thread when active debugging depends on details that would be expensive to reconstruct. |
 
 ## Measured results

@@ -18,6 +18,7 @@ Supports 4 coding-agent hook schemas on stdin:
 Fails open on empty or malformed input. After tripping once ("deny"), resets that
 target's counter so the agent is forced to stop and re-diagnose without deadlocking.
 """
+from contextlib import contextmanager
 import hashlib
 import json
 import os
@@ -25,6 +26,11 @@ import re
 import sys
 import tempfile
 import time
+
+try:
+    import fcntl
+except ImportError:
+    fcntl = None  # type: ignore[assignment]
 
 
 def default_state_path() -> str:
@@ -141,6 +147,32 @@ def is_all_readonly(cmd: str) -> bool:
     return all(READONLY_CMD_RE.match(seg) is not None for seg in segments)
 
 
+@contextmanager
+def state_lock(path: str):
+    """Serialize concurrent hook processes via a persistent companion lockfile."""
+    if fcntl is None:
+        yield
+        return
+    lock_path = f"{path}.lock"
+    f = None
+    try:
+        f = open(lock_path, "a+", encoding="utf-8")
+        fcntl.flock(f.fileno(), fcntl.LOCK_EX)
+        yield
+    except Exception:
+        yield
+    finally:
+        if f is not None:
+            try:
+                fcntl.flock(f.fileno(), fcntl.LOCK_UN)
+            except Exception:
+                pass
+            try:
+                f.close()
+            except Exception:
+                pass
+
+
 def load_state(path: str, now: float) -> dict:
     try:
         with open(path, "r", encoding="utf-8") as f:
@@ -205,28 +237,34 @@ def main() -> None:
     else:
         respond(protocol, "allow")
 
-    state = load_state(STATE_PATH, now)
-    times = state.get(key, [])
+    decision = "allow"
+    reason = ""
+    with state_lock(STATE_PATH):
+        state = load_state(STATE_PATH, now)
+        times = state.get(key, [])
 
-    # Allow parallel edits to the same file within a single turn
-    if enforce_turn_gap and times and (now - times[-1]) < MIN_TURN_GAP_SEC:
-        respond(protocol, "allow")
+        # Allow parallel/batched edits to the same file within a single turn,
+        # refreshing the burst timestamp so multi-edit batches never false-trip.
+        if enforce_turn_gap and times and (now - times[-1]) < MIN_TURN_GAP_SEC:
+            times[-1] = now
+            state[key] = times
+            save_state(STATE_PATH, state)
+        else:
+            times.append(now)
+            if len(times) >= STRIKE_LIMIT:
+                state.pop(key, None)
+                save_state(STATE_PATH, state)
+                decision = "deny"
+                reason = (
+                    f"Doom-Loop Circuit Breaker tripped (strike {STRIKE_LIMIT} on '{label}' within {int(WINDOW_SEC)}s). "
+                    "Stop patching forward: inspect `git diff`, revert to the last known-good state if regressing, "
+                    "and state a new root-cause hypothesis before retrying."
+                )
+            else:
+                state[key] = times
+                save_state(STATE_PATH, state)
 
-    times.append(now)
-    if len(times) >= STRIKE_LIMIT:
-        state.pop(key, None)
-        save_state(STATE_PATH, state)
-        respond(
-            protocol,
-            "deny",
-            f"Doom-Loop Circuit Breaker tripped (strike {STRIKE_LIMIT} on '{label}' within {int(WINDOW_SEC)}s). "
-            "Stop patching forward: inspect `git diff`, revert to the last known-good state if regressing, "
-            "and state a new root-cause hypothesis before retrying.",
-        )
-
-    state[key] = times
-    save_state(STATE_PATH, state)
-    respond(protocol, "allow")
+    respond(protocol, decision, reason)
 
 
 if __name__ == "__main__":

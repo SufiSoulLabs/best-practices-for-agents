@@ -64,6 +64,36 @@ class DoomLoopBrakeTests(unittest.TestCase):
         for t in (100.0, 100.5, 101.0):
             self.assertEqual(self.agy(t, "edit_file", {"Path": "/tmp/a.py"})["decision"], "allow")
 
+    def test_sustained_batched_edit_burst_and_concurrent_processes(self):
+        # Continuous burst spanning >3s total (each <3s apart) stays 1 logical turn
+        for t in (100.0, 101.5, 103.0, 104.5):
+            self.assertEqual(self.agy(t, "edit_file", {"Path": "/tmp/burst.py"})["decision"], "allow")
+        # Next separate turns still trip accurately on strike 3
+        self.assertEqual(self.agy(115.0, "edit_file", {"Path": "/tmp/burst.py"})["decision"], "allow")
+        self.assertEqual(self.agy(125.0, "edit_file", {"Path": "/tmp/burst.py"})["decision"], "deny")
+
+        # 5 truly concurrent hook processes on one file must serialize cleanly without false deny
+        env = os.environ.copy()
+        env["LOOP_BRAKE_STATE"] = self.state
+        payload = json.dumps({"toolCall": {"name": "edit_file", "args": {"Path": "/tmp/race.py"}}, "cwd": "/tmp"})
+        procs = [
+            subprocess.Popen(
+                [sys.executable, "-I", HOOK],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                env=env,
+            )
+            for _ in range(5)
+        ]
+        results = []
+        for p in procs:
+            out, err = p.communicate(payload, timeout=10)
+            self.assertEqual(p.returncode, 0, err)
+            results.append(json.loads(out)["decision"])
+        self.assertEqual(results, ["allow"] * 5)
+
     def test_separate_turn_edits_trip_on_strike_three_then_reset(self):
         self.assertEqual(self.agy(100.0, "edit_file", {"Path": "/tmp/a.py"})["decision"], "allow")
         self.assertEqual(self.agy(110.0, "edit_file", {"Path": "/tmp/a.py"})["decision"], "allow")

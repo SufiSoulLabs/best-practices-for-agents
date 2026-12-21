@@ -56,6 +56,10 @@ This means that **context length, cumulative tokens processed and actual cost ar
 | Delegate selectively. | A separate context can isolate a large investigation, but every agent has its own input and output costs. | Use independent review when the risk of a missed error justifies it. |
 | Switch sessions at meaningful boundaries. | A compact handoff can carry decisions forward without unrelated history. | Stay in the current thread when active debugging depends on details that would be expensive to reconstruct. |
 
+## Measured results
+
+In [a local validation run](validation/83073e4/README.md), batching reduced encoded lookup input and output from 170 to 128 tokens across four example queries. A capped stress test showed no improvement. The report includes raw results, a missed semantic query and reproduction commands. These small examples cannot predict whole-session savings.
+
 ## When a short search misses the answer
 
 Suppose you need to find where a build sets its worker limit. An index search for `worker limit` may miss the function `budget`. Try up to three promising files from a current index. If that misses, search for the symptoms near one another in source text. Follow the value to the code that uses it. A matching test fixture can be a useful clue but cannot establish what runs in production.

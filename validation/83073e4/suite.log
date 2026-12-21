@@ -1,0 +1,62 @@
+test_bad (test_dev_eval.Checks.test_bad) ... ok
+test_legacy (test_dev_eval.Checks.test_legacy) ... ok
+test_no_command (test_dev_eval.Checks.test_no_command) ... ok
+test_observed (test_dev_eval.Checks.test_observed) ... ok
+test_private (test_dev_eval.Checks.test_private) ... ok
+test_restart (test_dev_eval.Checks.test_restart) ... ok
+test_unknown (test_dev_eval.Checks.test_unknown) ... ok
+test_adaptive (test_dev_map.MapTest.test_adaptive) ... dev-light worker default: 1
+ok
+test_distance (test_dev_map.MapTest.test_distance) ... ok
+test_extract (test_dev_map.MapTest.test_extract) ... ok
+test_main_guards (test_dev_map.MapTest.test_main_guards) ... ok
+test_previous_index (test_dev_map.MapTest.test_previous_index) ... ok
+test_refresh (test_dev_map.MapTest.test_refresh) ... ok
+test_shortlist (test_dev_map.MapTest.test_shortlist) ... ok
+test_source (test_dev_map.MapTest.test_source) ... ok
+test_cheaper_incomplete_answer_fails (test_evaluate.Replay.test_cheaper_incomplete_answer_fails) ... ok
+test_cost_counts_failures (test_evaluate.Replay.test_cost_counts_failures) ... ok
+test_duplicate_facts_or_sources (test_evaluate.Replay.test_duplicate_facts_or_sources) ... ok
+test_final_ballot (test_evaluate.Replay.test_final_ballot) ... ok
+test_frozen_criteria (test_evaluate.Replay.test_frozen_criteria) ... ok
+test_grades_locked (test_evaluate.Replay.test_grades_locked) ... ok
+test_hard_budget (test_evaluate.Replay.test_hard_budget) ... ok
+test_key_tampering (test_evaluate.Replay.test_key_tampering) ... ok
+test_missing_trial (test_evaluate.Replay.test_missing_trial) ... ok
+test_observed (test_evaluate.Replay.test_observed) ... ok
+test_reject_blank_or_wrong_ballot (test_evaluate.Replay.test_reject_blank_or_wrong_ballot) ... ok
+test_reject_missing_arm (test_evaluate.Replay.test_reject_missing_arm) ... ok
+test_replay_reversal (test_evaluate.Replay.test_replay_reversal) ... ok
+test_runs_cannot_overwrite_each_other (test_evaluate.Replay.test_runs_cannot_overwrite_each_other) ... ok
+test_runtime_cap (test_evaluate.Replay.test_runtime_cap) ... ok
+test_separate_sources (test_evaluate.Replay.test_separate_sources) ... ok
+test_timeout (test_evaluate.Replay.test_timeout) ... ok
+test_unknown_cost_propagates (test_evaluate.Replay.test_unknown_cost_propagates) ... ok
+test_usage_integrity (test_evaluate.Replay.test_usage_integrity) ... ok
+test_invalid_input_does_not_hide_valid_matches (test_integrity.Coverage.test_invalid_input_does_not_hide_valid_matches) ... ok
+test_lookup_limit (test_integrity.Coverage.test_lookup_limit) ... ok
+test_truncation_and_recovery (test_integrity.Coverage.test_truncation_and_recovery) ... ok
+test_unicode_clip_and_limits_per_query (test_integrity.Coverage.test_unicode_clip_and_limits_per_query) ... ok
+test_bad_training_split_never_selects_candidate (test_integrity.RetrievalIntegrity.test_bad_training_split_never_selects_candidate) ... ok
+test_hidden_match_even_if_label_is_too_narrow (test_integrity.RetrievalIntegrity.test_hidden_match_even_if_label_is_too_narrow) ... ok
+test_holdout_failure_blocks_improvement (test_integrity.RetrievalIntegrity.test_holdout_failure_blocks_improvement) ... ok
+test_incomplete_label_or_unexpected_hit_fails (test_integrity.RetrievalIntegrity.test_incomplete_label_or_unexpected_hit_fails) ... ok
+test_legacy_label_fails_closed (test_integrity.RetrievalIntegrity.test_legacy_label_fails_closed) ... ok
+test_normalised_leakage (test_integrity.RetrievalIntegrity.test_normalised_leakage) ... ok
+test_source_or_negation_cannot_approve (test_integrity.RetrievalIntegrity.test_source_or_negation_cannot_approve) ... ok
+test_two_required_topics_or_no_win (test_integrity.RetrievalIntegrity.test_two_required_topics_or_no_win) ... ok
+test_batch_preview_failure_and_continuation (test_toolkit.ToolkitTests.test_batch_preview_failure_and_continuation) ... ok
+test_benchmark (test_toolkit.ToolkitTests.test_benchmark) ... ok
+test_benchmark_rejects_failure (test_toolkit.ToolkitTests.test_benchmark_rejects_failure) ... ok
+test_doctor_no_writes (test_toolkit.ToolkitTests.test_doctor_no_writes) ... ok
+test_duplicate_keys (test_toolkit.ToolkitTests.test_duplicate_keys) ... ok
+test_no_cross_project_recall (test_toolkit.ToolkitTests.test_no_cross_project_recall) ... ok
+test_notes_lifecycle (test_toolkit.ToolkitTests.test_notes_lifecycle) ... ok
+test_search (test_toolkit.ToolkitTests.test_search) ... ok
+test_semantic_flag_retains_exact_lookup (test_toolkit.ToolkitTests.test_semantic_flag_retains_exact_lookup) ... ok
+test_soft_budget (test_toolkit.ToolkitTests.test_soft_budget) ... ok
+
+----------------------------------------------------------------------
+Ran 56 tests in 24.304s
+
+OK

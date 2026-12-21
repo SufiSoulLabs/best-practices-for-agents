@@ -1,0 +1,16 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json",
+  "name": "best-practices-for-agents",
+  "displayName": "Best Practices for Agents",
+  "version": "1.0.0",
+  "description": "Lean coding-agent rules, eleven on-demand engineering workflow guides, and zero-dependency PreToolUse guardrails.",
+  "repository": "https://github.com/SufiSoulLabs/best-practices-for-agents",
+  "keywords": [
+    "agents",
+    "coding-agents",
+    "best-practices",
+    "skills",
+    "hooks",
+    "guardrails"
+  ]
+}

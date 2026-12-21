@@ -2,23 +2,37 @@
 
 Zero-dependency utilities that run on demand with no daemon, account or global installation. Inspect every script before enabling it.
 
-## 1. `doom-loop-brake.py` — `PreToolUse` loop circuit breaker
+Both Python hooks below auto-detect **4 coding-agent hook schemas** on stdin: **Antigravity** (`PreToolUse`), **Claude Code** (`PreToolUse`), **Gemini CLI** (`BeforeTool`), and **Cursor** (`preToolUse` / `beforeShellExecution`).
+
+---
+
+## 1. `doom-loop-brake.py` — Loop circuit breaker
 
 Mechanically enforces the **2-Strike Rollback Rule** outside the model's prompt using Python 3.10+ stdlib only (~10 ms per call):
 
 - **File edits:** Trips (`deny`) on the 3rd separate-turn edit (`dt >= 3s`) to the same file within 180 seconds. Parallel edits to one file within the same turn (`dt < 3s`) are allowed.
 - **Shell commands:** Trips (`deny`) on the 3rd identical non-read-only command within 180 seconds. Read-only inspection commands (`ls`, `cat`, `head`, `tail`, `rg`, `grep`, `git status/diff/log/branch/show`) never trip.
-- **No deadlock, fail-open:** After tripping once, the hook resets that target's counter so the agent can proceed cleanly after inspecting `git diff` and rolling back or forming a new hypothesis. Empty or malformed stdin always returns `allow`.
+- **No deadlock, fail-open:** After tripping once, the hook resets that target's counter so the agent can proceed cleanly after inspecting `git diff` and rolling back or forming a new hypothesis. Empty or malformed stdin returns `allow`.
 
-### Wire it into Antigravity (`~/.gemini/config/hooks.json`)
+**Tuning env vars:** `LOOP_BRAKE_STRIKES` (default `3`), `LOOP_BRAKE_WINDOW_SEC` (default `180`), `LOOP_BRAKE_MIN_GAP_SEC` (default `3.0`), `LOOP_BRAKE_STATE` (default `/tmp/agent-doom-loop-state.json`).
 
-Back up your existing file first:
+---
 
-```bash
-cp ~/.gemini/config/hooks.json ~/.gemini/config/hooks.json.bak
-```
+## 2. `safety-guard.py` — Destructive-command & guardrail hook
 
-Add an entry under `"PreToolUse"` pointing to your local checkout:
+Mechanically enforces high-impact safety rules before execution using Python 3.10+ stdlib only (**fails closed** on malformed non-empty JSON):
+
+- **Destructive commands** (checked across every segment in chains after `&&`, `||`, `;`, `|` and inside `bash -c`): blocks `git commit --no-verify`/`-n`, `git push --force`/`-f`/`--force-with-lease`, `git reset --hard`, `git clean -f`, recursive `rm -r`/`-rf` outside `/tmp`, and SQL `DROP TABLE`/`DROP DATABASE`/`TRUNCATE TABLE`.
+- **Secret & guardrail files:** Blocks reads/writes of `.env` and `.env.*` (allows `.env.example`/`.sample`/`.template`), and blocks writes to `.githooks/` and `hooks.json` unless `SAFETY_GUARD_ALLOW_HOOK_EDITS=1`.
+- **Optional edit scope freeze:** Set `SAFETY_GUARD_SCOPE_DIR=/path/to/dir` to restrict all file edits strictly inside one directory during risky refactors.
+
+---
+
+### Wire hooks into your coding agent
+
+Back up your existing config first (for example `cp ~/.gemini/config/hooks.json ~/.gemini/config/hooks.json.bak`).
+
+#### Antigravity (`~/.gemini/config/hooks.json`)
 
 ```json
 {
@@ -27,9 +41,13 @@ Add an entry under `"PreToolUse"` pointing to your local checkout:
       {
         "name": "doom-loop-brake",
         "command": "python3 /ABSOLUTE/PATH/TO/best-practices-for-agents/tools/doom-loop-brake.py",
-        "matcher": {
-          "toolNames": ["edit_file", "run_command"]
-        },
+        "matcher": { "toolNames": ["edit_file", "run_command"] },
+        "timeout": 5
+      },
+      {
+        "name": "safety-guard",
+        "command": "python3 /ABSOLUTE/PATH/TO/best-practices-for-agents/tools/safety-guard.py",
+        "matcher": { "toolNames": ["read_file", "edit_file", "write_file", "run_command"] },
         "timeout": 5
       }
     ]
@@ -37,9 +55,7 @@ Add an entry under `"PreToolUse"` pointing to your local checkout:
 }
 ```
 
-### Wire it into Claude Code (`.claude/settings.json` or `~/.claude/settings.json`)
-
-`doom-loop-brake.py` automatically detects Claude Code's `tool_name` / `tool_input` schema and returns `hookSpecificOutput`:
+#### Claude Code (`.claude/settings.json` or `~/.claude/settings.json`)
 
 ```json
 {
@@ -48,10 +64,13 @@ Add an entry under `"PreToolUse"` pointing to your local checkout:
       {
         "matcher": "Edit|MultiEdit|Write|Bash",
         "hooks": [
-          {
-            "type": "command",
-            "command": "python3 /ABSOLUTE/PATH/TO/best-practices-for-agents/tools/doom-loop-brake.py"
-          }
+          { "type": "command", "command": "python3 /ABSOLUTE/PATH/TO/best-practices-for-agents/tools/doom-loop-brake.py" }
+        ]
+      },
+      {
+        "matcher": "Read|Edit|MultiEdit|Write|Bash",
+        "hooks": [
+          { "type": "command", "command": "python3 /ABSOLUTE/PATH/TO/best-practices-for-agents/tools/safety-guard.py" }
         ]
       }
     ]
@@ -59,18 +78,13 @@ Add an entry under `"PreToolUse"` pointing to your local checkout:
 }
 ```
 
-### Tuning and undo
+#### Gemini CLI (`~/.gemini/settings.json` — `BeforeTool`) & Cursor (`.cursor/hooks.json` — `preToolUse` / `beforeShellExecution`)
 
-Override defaults via environment variables if needed:
+Point the hook `command` at `python3 /ABSOLUTE/PATH/TO/best-practices-for-agents/tools/doom-loop-brake.py` (or `safety-guard.py`). Both scripts automatically detect `hook_event_name: "BeforeTool"` (Gemini CLI) and `preToolUse` / `beforeShellExecution` (Cursor) and return the matching JSON decision schema.
 
-- `LOOP_BRAKE_STRIKES` (default `3`) — strike number that trips the brake
-- `LOOP_BRAKE_WINDOW_SEC` (default `180`) — sliding window in seconds
-- `LOOP_BRAKE_MIN_GAP_SEC` (default `3.0`) — minimum gap between separate turns for file edits
-- `LOOP_BRAKE_STATE` (default `/tmp/agent-doom-loop-state.json`) — sliding-window state file
+**Undo:** Restore your backed-up hook config and optionally remove `/tmp/agent-doom-loop-state.json`.
 
-To undo, restore your backup config (`cp ~/.gemini/config/hooks.json.bak ~/.gemini/config/hooks.json`) and optionally remove `/tmp/agent-doom-loop-state.json`.
-
-Run the unit tests from the repository root:
+Run the full test suite from the repository root:
 
 ```bash
 python3 -m unittest discover -s tests -v
@@ -78,7 +92,7 @@ python3 -m unittest discover -s tests -v
 
 ---
 
-## 2. `dev-light` — Keep heavy jobs responsive on Linux
+## 3. `dev-light` — Keep heavy jobs responsive on Linux
 
 A 31-line Bash wrapper using GNU `nice` and `ionice` (from `util-linux`) to keep noninteractive builds, tests or scans from starving low-RAM or spinning-disk machines:
 

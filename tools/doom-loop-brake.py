@@ -9,10 +9,14 @@ Mechanically enforces the 2-Strike Rollback Rule (arXiv:2607.24604, Jul 2026):
   - Shell commands: trips on the 3rd identical non-read-only command within 180s.
     Read-only inspection commands (git status/diff/log, ls, cat, rg, etc.) never trip.
 
-Supports both Antigravity (`toolCall`) and Claude Code (`tool_name`/`tool_input`)
-PreToolUse JSON payloads on stdin. Fails open on empty or malformed input.
-After tripping once ("deny"), resets that target's counter so the agent is forced
-to stop and re-diagnose without getting permanently deadlocked.
+Supports 4 coding-agent hook schemas on stdin:
+  - Antigravity (`toolCall`)
+  - Claude Code (`PreToolUse`: `tool_name`/`tool_input`)
+  - Gemini CLI (`BeforeTool`: `hook_event_name="BeforeTool"`)
+  - Cursor (`preToolUse` and `beforeShellExecution`)
+
+Fails open on empty or malformed input. After tripping once ("deny"), resets that
+target's counter so the agent is forced to stop and re-diagnose without deadlocking.
 """
 import hashlib
 import json
@@ -26,8 +30,8 @@ WINDOW_SEC = float(os.environ.get("LOOP_BRAKE_WINDOW_SEC", "180"))
 MIN_TURN_GAP_SEC = float(os.environ.get("LOOP_BRAKE_MIN_GAP_SEC", "3.0"))
 STRIKE_LIMIT = int(os.environ.get("LOOP_BRAKE_STRIKES", "3"))
 
-EDIT_TOOLS = {"edit_file", "write_file", "Edit", "MultiEdit", "Write"}
-CMD_TOOLS = {"run_command", "Bash"}
+EDIT_TOOLS = {"edit_file", "write_file", "replace", "Edit", "MultiEdit", "Write", "StrReplace"}
+CMD_TOOLS = {"run_command", "run_shell_command", "Bash", "Shell"}
 
 READONLY_CMD_RE = re.compile(
     r"^\s*(ls|cat|head|tail|pwd|which|echo|wc|file|stat|rg|grep|git\s+(status|diff|log|branch|show))\b"
@@ -43,7 +47,13 @@ def respond(protocol: str, decision: str, reason: str = "") -> None:
         if reason:
             hook_out["permissionDecisionReason"] = reason
         out = {"hookSpecificOutput": hook_out}
+    elif protocol == "cursor":
+        out = {"continue": True, "permission": decision}
+        if reason:
+            out["agentMessage"] = reason
+            out["userMessage"] = reason
     else:
+        # Antigravity and Gemini CLI both use {"decision": "allow"|"deny", "reason": ...}
         out = {"decision": decision}
         if reason:
             out["reason"] = reason
@@ -55,6 +65,14 @@ def parse_payload(payload: dict) -> tuple[str, str, dict]:
     if "toolCall" in payload and isinstance(payload["toolCall"], dict):
         tc = payload["toolCall"]
         return "antigravity", str(tc.get("name") or ""), tc.get("args") or {}
+
+    event = str(payload.get("hook_event_name") or "")
+    if event == "BeforeTool":
+        return "gemini", str(payload.get("tool_name") or ""), payload.get("tool_input") or {}
+    if event == "beforeShellExecution" or ("command" in payload and "tool_name" not in payload):
+        return "cursor", "Shell", {"command": payload.get("command") or ""}
+    if event == "preToolUse":
+        return "cursor", str(payload.get("tool_name") or ""), payload.get("tool_input") or {}
     if "tool_name" in payload:
         return "claude", str(payload.get("tool_name") or ""), payload.get("tool_input") or {}
     return "antigravity", "", {}
@@ -86,7 +104,7 @@ def save_state(path: str, state: dict) -> None:
 
 
 def main() -> None:
-    raw = sys.stdin.read().strip()
+    raw = sys.stdin.read().lstrip("\ufeff").strip()
     if not raw:
         respond("antigravity", "allow")
 

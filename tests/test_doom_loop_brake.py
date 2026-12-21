@@ -1,4 +1,4 @@
-"""Unit tests for tools/doom-loop-brake.py (Antigravity and Claude Code schemas)."""
+"""Unit tests for tools/doom-loop-brake.py across Antigravity, Claude Code, Gemini CLI, and Cursor schemas."""
 import json
 import os
 import subprocess
@@ -39,6 +39,27 @@ class DoomLoopBrakeTests(unittest.TestCase):
     def claude(self, now: float, name: str, tool_input: dict) -> dict:
         return run_hook(self.state, now, {"tool_name": name, "tool_input": tool_input})
 
+    def gemini(self, now: float, name: str, tool_input: dict) -> dict:
+        return run_hook(
+            self.state,
+            now,
+            {"hook_event_name": "BeforeTool", "tool_name": name, "tool_input": tool_input},
+        )
+
+    def cursor_shell(self, now: float, command: str) -> dict:
+        return run_hook(
+            self.state,
+            now,
+            {"hook_event_name": "beforeShellExecution", "command": command},
+        )
+
+    def cursor_tool(self, now: float, name: str, tool_input: dict) -> dict:
+        return run_hook(
+            self.state,
+            now,
+            {"hook_event_name": "preToolUse", "tool_name": name, "tool_input": tool_input},
+        )
+
     def test_parallel_same_turn_edits_allowed(self):
         for t in (100.0, 100.5, 101.0):
             self.assertEqual(self.agy(t, "edit_file", {"Path": "/tmp/a.py"})["decision"], "allow")
@@ -49,7 +70,6 @@ class DoomLoopBrakeTests(unittest.TestCase):
         r3 = self.agy(120.0, "edit_file", {"Path": "/tmp/a.py"})
         self.assertEqual(r3["decision"], "deny")
         self.assertIn("Circuit Breaker", r3["reason"])
-        # Counter resets after denial so the agent is not permanently deadlocked
         self.assertEqual(self.agy(130.0, "edit_file", {"Path": "/tmp/a.py"})["decision"], "allow")
 
     def test_claude_code_schema_edit_and_bash(self):
@@ -75,6 +95,24 @@ class DoomLoopBrakeTests(unittest.TestCase):
         )
         b3 = self.claude(210.0, "Bash", {"command": "pytest tests/"})["hookSpecificOutput"]
         self.assertEqual(b3["permissionDecision"], "deny")
+
+    def test_gemini_cli_before_tool_schema(self):
+        self.assertEqual(self.gemini(100.0, "write_file", {"file_path": "/tmp/g.py"})["decision"], "allow")
+        self.assertEqual(self.gemini(110.0, "write_file", {"file_path": "/tmp/g.py"})["decision"], "allow")
+        g3 = self.gemini(120.0, "write_file", {"file_path": "/tmp/g.py"})
+        self.assertEqual(g3["decision"], "deny")
+        self.assertIn("Circuit Breaker", g3["reason"])
+
+    def test_cursor_shell_and_pre_tool_use_schemas(self):
+        self.assertEqual(self.cursor_shell(200.0, "npm test")["permission"], "allow")
+        self.assertEqual(self.cursor_shell(205.0, "npm test")["permission"], "allow")
+        s3 = self.cursor_shell(210.0, "npm test")
+        self.assertEqual(s3["permission"], "deny")
+        self.assertIn("Circuit Breaker", s3["agentMessage"])
+
+        self.assertEqual(self.cursor_tool(300.0, "StrReplace", {"path": "/tmp/cur.py"})["permission"], "allow")
+        self.assertEqual(self.cursor_tool(310.0, "StrReplace", {"path": "/tmp/cur.py"})["permission"], "allow")
+        self.assertEqual(self.cursor_tool(320.0, "StrReplace", {"path": "/tmp/cur.py"})["permission"], "deny")
 
     def test_identical_non_readonly_command_trips_on_third(self):
         self.assertEqual(self.agy(200.0, "run_command", {"CommandLine": "pytest tests/"})["decision"], "allow")

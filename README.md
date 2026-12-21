@@ -16,7 +16,7 @@ Done when: [how to verify it]
 Constraints: [what must be preserved or avoided]
 ```
 
-If the assistant cannot open links, paste or attach [AGENTS.md](AGENTS.md). For a coding assistant that reads project instructions, merge only the lines you actually need into your existing project file and keep the root file short.
+If the assistant cannot open links, paste or attach [AGENTS.md](AGENTS.md). Tools that look for `CLAUDE.md` automatically inherit it via the 1-line [CLAUDE.md](CLAUDE.md) bridge (`@AGENTS.md`), and clients supporting [Agent Plugins 1.1.0](https://agent-plugins.org/) discover [skills/engineering-workflows/SKILL.md](skills/engineering-workflows/SKILL.md) via [plugin.json](plugin.json). For an existing repository, merge only the lines you actually need and keep the root file short.
 
 ## Start with the zero-bloat anti-recursion stack
 
@@ -24,8 +24,10 @@ Empirical 2026 agent studies converge on one rule: **keep pre-action prompts and
 
 1. **Lean root rules ([AGENTS.md](AGENTS.md), 18 lines):** Cover only the high-leverage defaults—verify premises against real files before editing, roll back after two failed fixes, separate self-reports from observed checks, and state what was not checked.
 2. **Cherry-pick 1–2 standalone skills (don't install mega-packs):** Audit actual `SKILL.md` and hook source files (never READMEs or star counts). Copy only the individual skills that solve a recurring failure you actually hit, so they load on demand instead of bloating every session.
-3. **Mechanical loop circuit breaker ([tools/doom-loop-brake.py](tools/doom-loop-brake.py)):** Wire a zero-dependency `PreToolUse` hook so Strike 3 on repeated separate-turn edits to one file—or a 3rd identical failing shell command—is blocked mechanically, forcing a `git diff` review and rollback instead of patching forward.
+3. **Mechanical `PreToolUse` guardrails ([tools/doom-loop-brake.py](tools/doom-loop-brake.py) & [tools/safety-guard.py](tools/safety-guard.py)):** Zero-dependency Python hooks supporting Antigravity, Claude Code, Gemini CLI and Cursor—stopping 3-strike edit/retry loops, chained destructive commands, `.env` leaks, guardrail tampering and out-of-scope edits outside the prompt.
 4. **On-demand workflow guides ([Engineering Workflows](skills/engineering-workflows/SKILL.md)):** Eleven short guides for design, debugging, review, recovery, handoff and instruction hygiene. Open the relevant guide only when a task carries that risk.
+
+**You know these practices are working when:** diffs stay tightly scoped to the request, clarifying questions arrive before edits rather than after regressions, and pull requests carry reproducible verification evidence.
 
 ## High-ROI cherry-picks (source-audited)
 
@@ -36,9 +38,12 @@ Instead of installing whole 15–26 skill frameworks or heavy multi-agent plugin
 | [obra/superpowers](https://github.com/obra/superpowers) | `skills/verification-before-completion/SKILL.md` | Sharp 5-step verification gate (`IDENTIFY → RUN → READ → VERIFY → ONLY THEN CLAIM`). Directly cuts inaccurate self-reporting. | Installing the full 15-skill bundle and subagent workflows if working solo. |
 | [obra/superpowers](https://github.com/obra/superpowers) | `skills/systematic-debugging/SKILL.md` | Enforces root-cause tracing and single-variable hypotheses (*form a new hypothesis instead of stacking fixes on top*). | Same—copy only the standalone skill folder. |
 | [addyosmani/agent-skills](https://github.com/addyosmani/agent-skills) | `skills/doubt-driven-development/SKILL.md` | Disprove-biased check before assumptions silently harden into treated facts. Optional 3rd skill for high-stakes plans. | Installing all 26 skills at once. |
+| [anthropics/skills](https://github.com/anthropics/skills) | `skills/discernment-nudge/SKILL.md` | Appends 2–3 targeted assumption/fact checks on consequential plans, with clear negative triggers (*skip on routine tasks*). | Domain-specific office/doc skills unless needed. |
+| [cloudflare/security-audit-skill](https://github.com/cloudflare/security-audit-skill) | `skills/security-audit/DIFF-REVIEW.md` & finding bar | Requires a concrete affected principal, resource and outcome per finding, and states what each check finds and misses. | The 50–65 agent full-audit sweep unless auditing a huge production repo. |
+| [garrytan/gstack](https://github.com/garrytan/gstack) | Pattern: chain-aware destructive-command guard + directory edit freeze (`careful/`, `guard/`) | Inspired [tools/safety-guard.py](tools/safety-guard.py) and evidence-carrying PRs. | Its 35 KB `CLAUDE.md` and 131-file framework footprint. |
 | [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) | 1-line rule only: *end non-trivial replies with what was skipped or not checked* | High transparency lift at near-zero token cost. | Its 16-file JS/shell hook runtime. |
-| [open-gsd/gsd-core](https://github.com/open-gsd/gsd-core) | Pattern only: inject context-health warnings via hooks | Proves deterministic hook output beats prose reminders the model can ignore. | Multi-agent orchestration waves on constrained hardware or solo work. |
-| [microsoft/FreeHand](https://github.com/microsoft/FreeHand) | Architecture reference (`prompt.md`, `limits.py`, `snapshots.py`) | Shows minimal prompts + shell + explicit limits/snapshots outperform rigid harnesses that cage frontier models. | Adopting a separate standalone CLI runtime unless you want to replace your editor. |
+| [mksglu/context-mode](https://github.com/mksglu/context-mode) | Optional external plugin for huge-log repos | Local sandbox + SQLite FTS5 indexing keeps bulky tool output out of context across 11 coding agents. | Bundling a Node/SQLite runtime when plain `-q` flags already suffice. |
+| [microsoft/FreeHand](https://github.com/microsoft/FreeHand) | Architecture reference (`prompt.md`, `limits.py`, `snapshots.py`) | Shows minimal prompts + shell + explicit limits/snapshots outperform rigid harnesses that cage frontier models. | Adopting a separate standalone CLI runtime unless replacing your editor. |
 
 **Rule of thumb when wiring local skills or hooks:** back up existing config first, inspect every script before enabling it, run a deterministic unit test on the hook, and keep a one-line undo command.
 
@@ -122,5 +127,6 @@ The unreadable file is the important detail. Reporting only the two matches woul
 - [Zhao and colleagues, Failure is a Process](https://arxiv.org/abs/2607.09510) analyse 3,843 CLI coding trajectories and find that decisive errors typically occur early as silent false premises before visible failure.
 - [Gao, Yang and Yang, Looping Is Not Reliability](https://arxiv.org/abs/2607.24604) show that unchecked fix-on-fix loops and stale execution traces degrade working solutions, motivating state-bound verification and rollback.
 - [When Do Agent Loops Mistake Stagnation for Progress?](https://arxiv.org/abs/2607.25152) demonstrates self-evaluation bias in autonomous loops without out-of-band external verification.
+- [NVIDIA SkillEvaluator](https://arxiv.org/abs/2608.20614) formalises multi-tier static, security and live-lift evaluation for Agent Skills and plugins.
 
 These techniques depend on the model, task and tools. No universal savings percentage is implied.

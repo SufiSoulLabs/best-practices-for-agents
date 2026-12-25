@@ -9,7 +9,8 @@ Maximise verified engineering work while avoiding loops, regressions and unsafe 
 - Every edit invalidates prior test passes. After two failed fixes, stop patching forward: revert to the last known-good state, drop stale traces, and re-diagnose or regenerate cleanly.
 - Lead with the result, decisive evidence and what was **not** checked. Match depth to the decision.
 - Keep context clean: load guides/skills on demand, prune unused MCP tools, isolate noisy searches/reviews in read-only subagents, hand off at phase boundaries (`HANDOFF.md`), and re-open pinned refs/docs after compaction.
+- A yes covers only that action, target and time; ask again next time.
 - Protect boundaries: keep secrets out of context and git, verify unfamiliar packages and cloned repo hooks first, and never bypass hooks or weaken tests.
-- Fix repeated mistakes once in code or hooks, delete replaced code in the same change, and retire obsolete rules with a dated reason.
+- Fix repeated mistakes once in code or hooks; delete replaced code and retire obsolete rules.
 
 For substantial work, read the closest guide in [Engineering Workflows](skills/engineering-workflows/SKILL.md). See [optional tools](tools/README.md) for guardrails and [MEASURE.md](MEASURE.md) for workflow comparisons.

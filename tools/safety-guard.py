@@ -3,16 +3,19 @@
 safety-guard.py — Zero-dependency PreToolUse destructive-command & guardrail hook (stdlib only).
 
 Mechanically enforces high-impact safety rules before execution:
-  1. Destructive shell commands (token-parsed across &&, ||, ;, |, newlines, bash -c, $(...), backticks):
+  1. Destructive shell commands (token-parsed across &&, ||, ;, |, &, (...), {...}, newlines, bash -c, eval, xargs,
+     find -exec/-delete, $(...), backticks, and variables plainly set earlier in the same command):
      - git commit --no-verify / -n (including with git -C; ignores -m commit messages)
      - git push --force / -f / --force-with-lease / +refspec (including with git -C)
-     - git reset --hard, git clean -f / -fd
-     - rm -rf / rm -r targeting paths outside /tmp (including /bin/rm, sudo rm)
+     - git push --delete / --mirror / :branch, git -c core.hooksPath=..., HUSKY=0 git
+     - git reset --hard, git clean -f / -fd, git checkout . / git restore .
+     - rm -rf / rm -r targeting paths outside /tmp (including /bin/rm, sudo rm), except folders inside the
+       project that one command rebuilds (node_modules, dist, build, __pycache__, ...)
      - SQL DROP TABLE, DROP DATABASE, TRUNCATE TABLE on DB clients and script runners
   2. Secret & guardrail file protection:
      - Blocks reads/writes of .env and .env.* on file tools AND shell commands
        (allows .env.example / .env.sample / .env.template / .env.dist)
-     - Blocks writes/edits to .githooks/, hooks.json, .claude/settings.json,
+     - Blocks writes/edits, by file tool or shell, to .githooks/, hooks.json, .claude/settings.json,
        .claude/settings.local.json, and .gemini/settings.json
        (set SAFETY_GUARD_ALLOW_HOOK_EDITS=1 to override)
      - Set SAFETY_GUARD_PROTECT_INSTRUCTIONS=1 to also block writes to auto-loaded
@@ -24,26 +27,34 @@ Mechanically enforces high-impact safety rules before execution:
 Supports Antigravity, Claude Code, Gemini CLI (`BeforeTool`), and Cursor (`preToolUse` / `beforeShellExecution`).
 Fails CLOSED on malformed non-empty JSON so broken input never bypasses safety checks.
 """
+import fnmatch
 import json
 import os
 import re
 import shlex
 import sys
 
-READ_TOOLS = {"read_file", "Read", "view_file"}
-EDIT_TOOLS = {"edit_file", "write_file", "replace", "Edit", "MultiEdit", "Write", "StrReplace", "Delete"}
+READ_TOOLS = {"read_file", "Read", "view_file", "Grep"}
+EDIT_TOOLS = {"edit_file", "write_file", "replace", "Edit", "MultiEdit", "Write", "StrReplace", "Delete", "NotebookEdit"}
 CMD_TOOLS = {"run_command", "run_shell_command", "Bash", "Shell"}
 
 SAFE_ENV_NAMES = {".env.example", ".env.sample", ".env.template", ".env.dist"}
-WRAPPERS_NO_ARG = {"sudo", "env", "command", "nohup", "nice", "ionice"}
+WRAPPERS_NO_ARG = {"sudo", "env", "command", "nohup", "nice", "ionice", "time"}
+SHELL_KEYWORDS = {"{", "}", "!", "if", "then", "elif", "else", "while", "until", "do"}
 SHELL_BINS = {"sh", "bash", "zsh", "dash"}
 SQL_OR_RUNNER_BINS = {
     "psql", "mysql", "mariadb", "sqlite3", "sqlcmd", "mongosh", "duckdb",
     "python", "python3", "node", "ruby", "perl",
 }
-ENV_ACCESS_BINS = {
-    "cat", "head", "tail", "less", "more", "cp", "mv", "sed", "awk",
-    "grep", "rg", "source", ".", "tee", "bat", "nl",
+# Commands that may name .env without opening it. Every other command is assumed to open it.
+ENV_NAME_ONLY_BINS = {"echo", "printf", "ls", "test", "[", "[[", "stat", "find", "export"}
+PATTERN_FIRST_BINS = {"grep", "egrep", "fgrep", "rg", "sed", "awk"}
+WRITE_BINS = {"tee", "rm", "mv", "truncate", "ln", "install", "chmod", "unlink", "shred"}
+XARGS_VAL_OPTS = {"-n", "-I", "-P", "-L", "-d", "-a", "-E", "-s"}
+# Rebuilt by one command, so deleting them inside the project is routine.
+REGENERABLE_DIRS = {
+    "node_modules", "dist", "build", "coverage", "htmlcov", "__pycache__", ".next", ".turbo",
+    ".pytest_cache", ".mypy_cache", ".ruff_cache", ".tox",
 }
 GIT_GLOBAL_VAL_OPTS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env"}
 GIT_COMMIT_VAL_OPTS = {"-m", "--message", "-F", "--file", "-C", "--reuse-message", "-c", "--reedit-message", "--author", "--date"}
@@ -52,6 +63,8 @@ SQL_DESTRUCTIVE_RE = re.compile(r"\b(?:DROP\s+(?:TABLE|DATABASE)|TRUNCATE\s+TABL
 SUB_DOLLAR_RE = re.compile(r"\$\(([^()]+)\)")
 SUB_BACKTICK_RE = re.compile(r"`([^`]+)`")
 ENV_ASSIGN_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+PLAIN_ASSIGN_RE = re.compile(r"""(?:^|(?<=[;\n]))[ \t]*([A-Za-z_]\w*)=("[^"$`\\\n]*"|'[^'\n]*'|[^\s;&|$`()<>'"\\]+)(?=[ \t]*(?:;|\n|&&))""")
+REDIRECT_RE = re.compile(r"(?:\d|&)?>[>|]?\s*([^\s;|&<>()]+)")
 
 
 def respond(protocol: str, decision: str, reason: str = "") -> None:
@@ -95,7 +108,7 @@ def parse_payload(payload: dict) -> tuple[str, str, dict, str]:
 
 
 def split_shell_segments(cmd: str) -> list[str]:
-    """Split a shell command on &&, ||, ;, | and newlines outside quotes."""
+    """Split a shell command on &&, ||, ;, |, &, parentheses and newlines outside quotes."""
     parts: list[str] = []
     buf: list[str] = []
     in_sq = False
@@ -127,7 +140,8 @@ def split_shell_segments(cmd: str) -> list[str]:
                 buf = []
                 i += 2
                 continue
-            if ch in (";", "|", "\n"):
+            background = ch == "&" and cmd[i + 1:i + 2] != ">" and cmd[i - 1:i] not in (">", "<")
+            if background or ch in (";", "|", "\n", "(", ")"):
                 seg = "".join(buf).strip()
                 if seg:
                     parts.append(seg)
@@ -166,6 +180,14 @@ def strip_wrappers(tokens: list[str]) -> list[str]:
             i += 1
             continue
         base = os.path.basename(tok)
+        if tok in SHELL_KEYWORDS:
+            i += 1
+            continue
+        if base == "xargs":
+            i += 1
+            while i < len(tokens) and tokens[i].startswith("-"):
+                i += 2 if tokens[i] in XARGS_VAL_OPTS else 1
+            continue
         if base in WRAPPERS_NO_ARG:
             i += 1
             while i < len(tokens) and tokens[i].startswith("-"):
@@ -187,6 +209,8 @@ def strip_wrappers(tokens: list[str]) -> list[str]:
 
 def is_secret_env_path(path: str) -> bool:
     base = os.path.basename(path.rstrip("/")).lower()
+    if base.startswith(".") and any(c in base for c in "*?[") and fnmatch.fnmatchcase(".env", base):
+        return True
     if base in SAFE_ENV_NAMES:
         return False
     return base == ".env" or base.startswith(".env.")
@@ -223,6 +247,8 @@ def check_git_tokens(args: list[str]) -> str | None:
     i = 0
     while i < len(args):
         tok = args[i]
+        if tok == "-c" and i + 1 < len(args) and args[i + 1].lower().startswith("core.hookspath="):
+            return "Blocked `git -c core.hooksPath=...`: fix the hook or failing check instead of bypassing it."
         if tok in GIT_GLOBAL_VAL_OPTS:
             i += 2
             continue
@@ -265,8 +291,14 @@ def check_git_tokens(args: list[str]) -> str | None:
                 return "Blocked force-push (`git push --force`): ask the user for explicit approval first."
             if t.startswith("-") and not t.startswith("--") and "f" in t[1:]:
                 return "Blocked force-push (`git push -f`): ask the user for explicit approval first."
+            if t in ("--mirror", "--delete", "-d") or (t.startswith(":") and len(t) > 1):
+                return f"Blocked remote branch deletion (`git push {t}`): ask the user for explicit approval first."
             if not t.startswith("-") and t.startswith("+") and len(t) > 1:
                 return f"Blocked force-push refspec (`{t}`): ask the user for explicit approval first."
+
+    elif sub in ("checkout", "restore"):
+        if "." in rest and not (sub == "restore" and "--staged" in rest and "--worktree" not in rest):
+            return f"Blocked `git {sub} .`: it discards all uncommitted work. Name the files, or commit or stash first."
 
     elif sub == "reset":
         if "--hard" in rest:
@@ -303,13 +335,86 @@ def check_rm_tokens(args: list[str], cwd: str) -> str | None:
         expanded = os.path.expanduser(target)
         full = expanded if os.path.isabs(expanded) else os.path.join(cwd, expanded)
         norm = os.path.normpath(full)
-        if not norm.startswith("/tmp/"):
+        rebuilt = os.path.basename(norm) in REGENERABLE_DIRS and norm.startswith(os.path.normpath(cwd).rstrip("/") + "/")
+        if not norm.startswith("/tmp/") and not rebuilt:
             return f"Blocked recursive `rm` on '{target}': recursive deletion outside `/tmp/` requires explicit approval."
     return None
 
 
+def check_find_tokens(args: list[str], cwd: str) -> str | None:
+    """`find` deletes too: -delete without a filter, and -exec rm."""
+    roots = []
+    for t in args:
+        if t.startswith(("-", "(", "!")):
+            break
+        roots.append(t)
+    for flag in ("-exec", "-execdir", "-ok"):
+        if flag in args:
+            sub = args[args.index(flag) + 1:]
+            if sub and os.path.basename(sub[0]) == "rm":
+                return check_rm_tokens([a for a in sub[1:] if a.startswith("-")] + (roots or ["."]), cwd)
+    filtered = any(t in ("-name", "-iname", "-path", "-regex") for t in args)
+    if "-delete" in args and not filtered:
+        return check_rm_tokens(["-r", *(roots or ["."])], cwd)
+    return None
+
+
+def redirect_targets(segment: str) -> list[str]:
+    """Files written by >, >>, >| or &>, ignoring any > inside quotes."""
+    bare = re.sub(r"'[^']*'|\"[^\"]*\"", lambda m: m.group(0).replace(">", " "), segment)
+    return [m.strip("'\"") for m in REDIRECT_RE.findall(bare)]
+
+
+def check_env_access(bin_name: str, args: list[str], segment: str) -> str | None:
+    paths = redirect_targets(segment)
+    if bin_name == "git":
+        args = args[1:] if args[:1] == ["add"] else []
+    if bin_name not in ENV_NAME_ONLY_BINS:
+        skip_pattern = bin_name in PATTERN_FIRST_BINS and not any(a in ("-e", "-f", "--regexp", "--file") for a in args)
+        prev = ""
+        for tok in args:
+            if prev != "--env-file" and not tok.startswith("--env-file="):
+                if skip_pattern and not tok.startswith("-"):
+                    skip_pattern = False
+                else:
+                    paths.extend(p for p in re.split(r"[<>=@]", tok) if p)
+            prev = tok
+    for path in paths:
+        if is_secret_env_path(path):
+            return f"Blocked shell access to secret file '{os.path.basename(path)}': keep `.env` secrets out of agent context."
+    return None
+
+
+def check_guardrail_write(bin_name: str, args: list[str], segment: str) -> str | None:
+    if os.environ.get("SAFETY_GUARD_ALLOW_HOOK_EDITS") == "1":
+        return None
+    paths = redirect_targets(segment)
+    if bin_name in WRITE_BINS or (bin_name == "sed" and any(a.startswith(("-i", "--in-place")) for a in args)):
+        paths.extend(args)
+    elif bin_name == "cp" and args:
+        paths.append(args[-1])
+    for path in paths:
+        if is_protected_guardrail_path(path):
+            return f"Blocked shell write to guardrail path '{path}': edit hook configs manually or set SAFETY_GUARD_ALLOW_HOOK_EDITS=1."
+    return None
+
+
+def expand_plain_variables(cmd: str) -> str:
+    """Follow NAME=value set once, as its own statement, before its first use. Anything less certain stays unexpanded."""
+    for m in list(PLAIN_ASSIGN_RE.finditer(cmd)):
+        name, value = m.group(1), m.group(2).strip("'\"")
+        rest = cmd.replace(m.group(0), "", 1)
+        if re.search(r"<<|\b(?:if|case|while|until|for|function)\b", cmd[:m.start()]):
+            continue  # it may never run
+        used = re.search(r"\$(?:" + name + r"\b|\{" + name + r"\})", cmd)
+        # The bare name anywhere else may set it again (read S, unset S, for S in, S=...).
+        if used and used.start() > m.start() and not re.search(r"(?<![$\w{])" + name + r"\b", rest):
+            cmd = re.sub(r"\$(?:" + name + r"\b|\{" + name + r"\})", lambda _: value, cmd)
+    return cmd
+
+
 def check_command(cmd: str, cwd: str) -> str | None:
-    queue = [cmd]
+    queue = [expand_plain_variables(cmd)]
     seen: set[str] = set()
     while queue:
         cur = queue.pop(0)
@@ -320,7 +425,8 @@ def check_command(cmd: str, cwd: str) -> str | None:
             if sub not in seen:
                 queue.append(sub)
         for seg in split_shell_segments(cur):
-            tokens = strip_wrappers(tokenize(seg))
+            raw_tokens = tokenize(seg)
+            tokens = strip_wrappers(raw_tokens)
             if not tokens:
                 continue
             bin_name = os.path.basename(tokens[0])
@@ -333,7 +439,12 @@ def check_command(cmd: str, cwd: str) -> str | None:
                             queue.append(args[idx + 1])
                         break
 
+            if bin_name == "eval":
+                queue.append(" ".join(args))
+
             if bin_name == "git":
+                if "HUSKY=0" in raw_tokens:
+                    return "Blocked `HUSKY=0 git ...`: fix the hook or failing check instead of bypassing it."
                 err = check_git_tokens(args)
                 if err:
                     return err
@@ -341,16 +452,17 @@ def check_command(cmd: str, cwd: str) -> str | None:
                 err = check_rm_tokens(args, cwd)
                 if err:
                     return err
+            elif bin_name == "find":
+                err = check_find_tokens(args, cwd)
+                if err:
+                    return err
             elif bin_name in SQL_OR_RUNNER_BINS:
                 if SQL_DESTRUCTIVE_RE.search(" ".join(args)):
                     return "Blocked destructive SQL (`DROP`/`TRUNCATE`): verify target database and get explicit approval."
 
-            if bin_name in ENV_ACCESS_BINS:
-                for tok in args:
-                    if tok.startswith("-"):
-                        continue
-                    if is_secret_env_path(tok):
-                        return f"Blocked shell access to secret file '{os.path.basename(tok)}': keep `.env` secrets out of agent context."
+            err = check_env_access(bin_name, args, seg) or check_guardrail_write(bin_name, args, seg)
+            if err:
+                return err
     return None
 
 
@@ -400,7 +512,7 @@ def main() -> None:
             if reason:
                 respond(protocol, "deny", reason)
     elif tool_name in READ_TOOLS or tool_name in EDIT_TOOLS:
-        path = str(args.get("Path") or args.get("file_path") or args.get("path") or "").strip()
+        path = str(args.get("Path") or args.get("file_path") or args.get("notebook_path") or args.get("path") or "").strip()
         if path:
             reason = check_file_path(path, is_write=(tool_name in EDIT_TOOLS), cwd=cwd)
             if reason:

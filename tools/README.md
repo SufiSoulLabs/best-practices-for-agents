@@ -22,10 +22,11 @@ Mechanically enforces the **2-Strike Rollback Rule** outside the model's prompt 
 
 Mechanically enforces high-impact safety rules before execution using Python 3.10+ stdlib only (**fails closed** on malformed non-empty JSON):
 
-- **Destructive commands** (token-parsed across chained segments after `&&`, `||`, `;`, `|`, `\n`, `bash -c`, `$(...)` and backticks): blocks `git commit --no-verify`/`-n` (ignoring `-m` message text), `git push --force`/`-f`/`--force-with-lease`/`+refspec` (including with `git -C`), `git reset --hard`, `git clean -f`, recursive `rm -r`/`-rf` outside `/tmp` (including `/bin/rm` and `sudo rm`), and SQL `DROP TABLE`/`DROP DATABASE`/`TRUNCATE TABLE` on DB/script runners (avoiding false positives on `grep`/`echo`/commit messages).
-- **Secret & guardrail files:** Blocks reads/writes of `.env` and `.env.*` on both file tools and shell commands (allows `.env.example`/`.sample`/`.template`), and blocks writes to `.githooks/`, `hooks.json`, `.claude/settings.json`, `.claude/settings.local.json`, and `.gemini/settings.json` unless `SAFETY_GUARD_ALLOW_HOOK_EDITS=1`. Set `SAFETY_GUARD_PROTECT_INSTRUCTIONS=1` during autonomous or untrusted runs to also block writes to auto-loaded `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules` and `.cursor/rules/` files.
+- **Destructive commands** (token-parsed across `&&`, `||`, `;`, `|`, `&`, `(...)`, `{...}`, `\n`, `bash -c`, `eval`, `xargs`, `find -exec`/`-delete`, `$(...)` and backticks): blocks `git commit --no-verify`/`-n` (ignoring `-m` message text), `git push --force`/`-f`/`--force-with-lease`/`+refspec` (including with `git -C`), remote branch deletion, `git -c core.hooksPath=`, `git reset --hard`, `git checkout .`/`git restore .`, `git clean -f`, recursive `rm -r`/`-rf` outside `/tmp` (folders one command rebuilds, such as `node_modules`, `dist` and `build`, are allowed inside the project), and SQL `DROP TABLE`/`DROP DATABASE`/`TRUNCATE TABLE` on DB/script runners (avoiding false positives on `grep`/`echo`/commit messages).
+- **Secret & guardrail files:** Blocks reads/writes of `.env` and `.env.*` on both file tools and shell commands (allows `.env.example`/`.sample`/`.template`, naming the file as in `ls .env`, and `--env-file .env`), and blocks file-tool and shell writes to `.githooks/`, `hooks.json`, `.claude/settings.json`, `.claude/settings.local.json`, and `.gemini/settings.json` unless `SAFETY_GUARD_ALLOW_HOOK_EDITS=1`. Set `SAFETY_GUARD_PROTECT_INSTRUCTIONS=1` during autonomous or untrusted runs to also block writes to auto-loaded `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules` and `.cursor/rules/` files.
 - **Optional edit scope freeze:** Set `SAFETY_GUARD_SCOPE_DIR=/path/to/dir` to restrict all file edits strictly inside one directory during risky refactors (resolves symlinks via `realpath` and relative paths via `cwd`).
-- **What it catches vs. misses:** `safety-guard.py` is a fast guardrail against impulsive agent mistakes, not a replacement for an OS sandbox or platform permissions. It will not stop arbitrary scripts (`python3 -c 'os.remove(...)'`), shell variable indirection (`X=rm; $X -rf /`), or shell redirections writing outside `SAFETY_GUARD_SCOPE_DIR`.
+- **What it catches vs. misses:** `safety-guard.py` is a fast guardrail against impulsive agent mistakes, not a replacement for an OS sandbox or platform permissions. It will not stop arbitrary scripts (`python3 -c 'os.remove(...)'`), variables whose value is not plainly set earlier in the same command, local losses such as `git branch -D` and `git stash drop`, or shell redirections writing outside `SAFETY_GUARD_SCOPE_DIR`. Text inside a heredoc is read as commands, so a document that quotes `rm -rf` can be blocked by mistake.
+- **Checked on real work:** replayed over 2,223 shell commands from one long session (Dec 2026), blocks fell from 79 to 26, while risky samples caught rose from 6 to 30 of 34. One session and one set of samples: a check, not a benchmark.
 
 ---
 
@@ -69,7 +70,7 @@ Back up your existing config first (for example `cp ~/.gemini/config/hooks.json 
         ]
       },
       {
-        "matcher": "Read|Edit|MultiEdit|Write|Bash",
+        "matcher": "Read|Grep|Edit|MultiEdit|Write|NotebookEdit|Bash",
         "hooks": [
           { "type": "command", "command": "python3 -I /ABSOLUTE/PATH/TO/best-practices-for-agents/tools/safety-guard.py" }
         ]

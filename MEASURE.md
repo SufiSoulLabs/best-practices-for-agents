@@ -13,7 +13,7 @@ A smaller tool response is useful evidence about that response. It cannot establ
 
 ## Compare complete workflows
 
-Keep instruction overhead, setup, failed attempts and retries in the comparison. Neither local notes nor text-length counters measure provider subscription usage automatically.
+Keep instruction overhead, setup, failed attempts and retries in the comparison. Separate solve-rate attribution (largely model capability) from cost and reliability attribution (heavily driven by harness and loop design) so tuning targets the right layer. Neither local notes nor text-length counters measure provider subscription usage automatically.
 
 ## Scorecard
 

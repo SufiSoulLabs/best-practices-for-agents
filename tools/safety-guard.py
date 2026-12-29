@@ -243,12 +243,10 @@ def is_instruction_file_path(path: str) -> bool:
     return False
 
 
-def check_git_tokens(args: list[str]) -> str | None:
+def split_git_args(args: list[str]) -> tuple[int, str | None, list[str]]:
     i = 0
     while i < len(args):
         tok = args[i]
-        if tok == "-c" and i + 1 < len(args) and args[i + 1].lower().startswith("core.hookspath="):
-            return "Blocked `git -c core.hooksPath=...`: fix the hook or failing check instead of bypassing it."
         if tok in GIT_GLOBAL_VAL_OPTS:
             i += 2
             continue
@@ -260,9 +258,17 @@ def check_git_tokens(args: list[str]) -> str | None:
             continue
         break
     if i >= len(args):
+        return len(args), None, []
+    return i, args[i], args[i + 1:]
+
+
+def check_git_tokens(args: list[str]) -> str | None:
+    sub_idx, sub, rest = split_git_args(args)
+    for j in range(sub_idx):
+        if args[j] == "-c" and j + 1 < len(args) and args[j + 1].lower().startswith("core.hookspath="):
+            return "Blocked `git -c core.hooksPath=...`: fix the hook or failing check instead of bypassing it."
+    if sub is None:
         return None
-    sub = args[i]
-    rest = args[i + 1:]
 
     if sub == "commit":
         j = 0
@@ -368,7 +374,8 @@ def redirect_targets(segment: str) -> list[str]:
 def check_env_access(bin_name: str, args: list[str], segment: str) -> str | None:
     paths = redirect_targets(segment)
     if bin_name == "git":
-        args = args[1:] if args[:1] == ["add"] else []
+        _, sub, rest = split_git_args(args)
+        args = rest if sub == "add" else []
     if bin_name not in ENV_NAME_ONLY_BINS:
         skip_pattern = bin_name in PATTERN_FIRST_BINS and not any(a in ("-e", "-f", "--regexp", "--file") for a in args)
         prev = ""
@@ -386,7 +393,9 @@ def check_env_access(bin_name: str, args: list[str], segment: str) -> str | None
 
 
 def check_guardrail_write(bin_name: str, args: list[str], segment: str) -> str | None:
-    if os.environ.get("SAFETY_GUARD_ALLOW_HOOK_EDITS") == "1":
+    allow_hook_edits = os.environ.get("SAFETY_GUARD_ALLOW_HOOK_EDITS") == "1"
+    protect_instructions = os.environ.get("SAFETY_GUARD_PROTECT_INSTRUCTIONS") == "1"
+    if allow_hook_edits and not protect_instructions:
         return None
     paths = redirect_targets(segment)
     if bin_name in WRITE_BINS or (bin_name == "sed" and any(a.startswith(("-i", "--in-place")) for a in args)):
@@ -394,8 +403,10 @@ def check_guardrail_write(bin_name: str, args: list[str], segment: str) -> str |
     elif bin_name == "cp" and args:
         paths.append(args[-1])
     for path in paths:
-        if is_protected_guardrail_path(path):
+        if not allow_hook_edits and is_protected_guardrail_path(path):
             return f"Blocked shell write to guardrail path '{path}': edit hook configs manually or set SAFETY_GUARD_ALLOW_HOOK_EDITS=1."
+        if protect_instructions and is_instruction_file_path(path):
+            return f"Blocked shell write to auto-loaded instruction file '{os.path.basename(path)}': review and edit manually or unset SAFETY_GUARD_PROTECT_INSTRUCTIONS."
     return None
 
 

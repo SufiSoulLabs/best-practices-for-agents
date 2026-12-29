@@ -158,8 +158,14 @@ def state_lock(path: str):
     try:
         f = open(lock_path, "a+", encoding="utf-8")
         fcntl.flock(f.fileno(), fcntl.LOCK_EX)
-        yield
     except Exception:
+        if f is not None:
+            try:
+                f.close()
+            except Exception:
+                pass
+            f = None
+    try:
         yield
     finally:
         if f is not None:

@@ -1,4 +1,5 @@
 """Unit tests for tools/doom-loop-brake.py across Antigravity, Claude Code, Gemini CLI, and Cursor schemas."""
+import importlib.util
 import json
 import os
 import subprocess
@@ -185,6 +186,15 @@ class DoomLoopBrakeTests(unittest.TestCase):
                 timeout=10,
             )
             self.assertEqual(json.loads(res.stdout)["decision"], "allow")
+
+    def test_state_lock_propagates_body_exception_cleanly(self):
+        spec = importlib.util.spec_from_file_location("doom_loop_brake", HOOK)
+        assert spec and spec.loader
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        with self.assertRaisesRegex(ValueError, "^boom$"):
+            with mod.state_lock(self.state):
+                raise ValueError("boom")
 
 
 if __name__ == "__main__":
